@@ -1339,6 +1339,7 @@ export interface Product {
   sku?: string;
   imageUrl: string | null;
   images?: string[]; // New: multiple images support
+  stockQuantity?: number;
   is_active: boolean;
   requiresSpecialDelivery: boolean;
   deliveryEligible: boolean;

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { AppSidebar } from "@/components/app-sidebar";
 import { SiteHeader } from "@/components/site-header";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -42,157 +43,110 @@ import {
   IconToggleRight,
   IconToggleLeft,
   IconLoader,
+  IconRefresh,
 } from "@tabler/icons-react";
-import { apiClient, Admin, DashboardStats } from "@/lib/api";
+import { apiClient } from "@/lib/api";
+import {
+  dashboardKeys,
+  fetchDashboardStats,
+  fetchAdmins,
+} from "@/lib/dashboard-queries";
 import { toast } from "sonner";
 import { ProtectedRoute } from "@/components/protected-route";
 
+const emptyForm = {
+  name: "",
+  email: "",
+  phone: "",
+  role: "admin" as "admin" | "moderator",
+  password: "",
+};
+
 export default function DashboardPage() {
-  const [stats, setStats] = useState<DashboardStats>({
-    totalVisitors: 0,
-    totalPurchases: 0,
-    totalUsers: 0,
-    totalBookings: 0,
-    totalClothes: 0,
-    activeAdmins: 0,
-  });
-  const [admins, setAdmins] = useState<Admin[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const queryClient = useQueryClient();
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
-  const [isAddingAdmin, setIsAddingAdmin] = useState(false);
-  const [isDeletingAdmin, setIsDeletingAdmin] = useState<string | null>(null);
-  const [isUpdatingStatus, setIsUpdatingStatus] = useState<string | null>(null);
-  const [formData, setFormData] = useState({
-    name: "",
-    email: "",
-    phone: "",
-    role: "admin" as "admin" | "moderator",
-    password: "",
+  const [formData, setFormData] = useState(emptyForm);
+
+  const {
+    data: stats,
+    isPending: statsPending,
+    isFetching: statsFetching,
+    isError: statsError,
+  } = useQuery({
+    queryKey: dashboardKeys.stats(),
+    queryFn: fetchDashboardStats,
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
   });
 
-  useEffect(() => {
-    fetchDashboardData();
-  }, []);
+  const {
+    data: admins = [],
+    isPending: adminsPending,
+    isFetching: adminsFetching,
+    isError: adminsError,
+  } = useQuery({
+    queryKey: dashboardKeys.admins(),
+    queryFn: fetchAdmins,
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
+  });
 
-  const fetchDashboardData = async () => {
-    try {
-      setIsLoading(true);
+  const invalidateDashboard = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: dashboardKeys.stats() }),
+      queryClient.invalidateQueries({ queryKey: dashboardKeys.admins() }),
+    ]);
 
-      // Fetch dashboard stats
-      const statsResponse = await apiClient.getDashboardStats();
-      const statsData = statsResponse.data as {
-        stats?: {
-          totalVisitors: number;
-          totalPurchases: number;
-          totalUsers: number;
-          totalBookings: number;
-          totalClothes: number;
-          activeAdmins: number;
-        };
-      };
-      if (statsData && statsData.stats) {
-        setStats({
-          totalVisitors: statsData.stats.totalVisitors,
-          totalPurchases: statsData.stats.totalPurchases,
-          totalUsers: statsData.stats.totalUsers,
-          totalBookings: statsData.stats.totalBookings,
-          totalClothes: statsData.stats.totalClothes,
-          activeAdmins: statsData.stats.activeAdmins,
-        });
-      }
-
-      // Fetch admins
-      const adminsResponse = await apiClient.getAdmins();
-      const adminsData = adminsResponse.data as {
-        admins?: Array<{
-          id: string;
-          name: string;
-          email: string;
-          phone: string;
-          role: string;
-          status: string;
-          createdAt: string;
-        }>;
-      };
-      if (adminsData && adminsData.admins) {
-        const transformedAdmins: Admin[] = adminsData.admins.map((admin) => ({
-          id: admin.id,
-          name: admin.name,
-          email: admin.email,
-          phone: admin.phone,
-          role: admin.role as "super_admin" | "admin" | "moderator",
-          status: admin.status as "active" | "inactive",
-          createdAt: admin.createdAt,
-        }));
-        setAdmins(transformedAdmins);
-      }
-    } catch (error) {
-      console.error("Error fetching dashboard data:", error);
-      toast.error("Failed to load dashboard data");
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleAddAdmin = async () => {
-    try {
-      setIsAddingAdmin(true);
-      const response = await apiClient.addAdmin(formData);
+  const addAdminMutation = useMutation({
+    mutationFn: () => apiClient.addAdmin(formData),
+    onSuccess: (response) => {
       if (response.data) {
         toast.success("Admin added successfully");
         setIsAddDialogOpen(false);
-        setFormData({
-          name: "",
-          email: "",
-          phone: "",
-          role: "admin",
-          password: "",
-        });
-        fetchDashboardData(); // Refresh the list
+        setFormData(emptyForm);
+        void invalidateDashboard();
       }
-    } catch (error) {
+    },
+    onError: (error) => {
       console.error("Error adding admin:", error);
       toast.error("Failed to add admin");
-    } finally {
-      setIsAddingAdmin(false);
-    }
-  };
+    },
+  });
 
-  const handleDeleteAdmin = async (id: string) => {
-    try {
-      setIsDeletingAdmin(id);
-      const response = await apiClient.deleteAdmin(id);
+  const deleteAdminMutation = useMutation({
+    mutationFn: (id: string) => apiClient.deleteAdmin(id),
+    onSuccess: (response) => {
       if (response.data) {
         toast.success("Admin deleted successfully");
-        fetchDashboardData(); // Refresh the list
+        void invalidateDashboard();
       }
-    } catch (error) {
+    },
+    onError: (error) => {
       console.error("Error deleting admin:", error);
       toast.error("Failed to delete admin");
-    } finally {
-      setIsDeletingAdmin(null);
-    }
-  };
+    },
+  });
 
-  const handleToggleStatus = async (
-    id: string,
-    currentStatus: "active" | "inactive"
-  ) => {
-    try {
-      setIsUpdatingStatus(id);
-      const newStatus = currentStatus === "active" ? "inactive" : "active";
-      const response = await apiClient.updateAdminStatus(id, newStatus);
-      if (response.data) {
-        toast.success(`Admin status updated to ${newStatus}`);
-        fetchDashboardData(); // Refresh the list
-      }
-    } catch (error) {
+  const toggleStatusMutation = useMutation({
+    mutationFn: ({
+      id,
+      status,
+    }: {
+      id: string;
+      status: "active" | "inactive";
+    }) => {
+      const newStatus = status === "active" ? "inactive" : "active";
+      return apiClient.updateAdminStatus(id, newStatus).then(() => newStatus);
+    },
+    onSuccess: (newStatus) => {
+      toast.success(`Admin status updated to ${newStatus}`);
+      void invalidateDashboard();
+    },
+    onError: (error) => {
       console.error("Error updating admin status:", error);
       toast.error("Failed to update admin status");
-    } finally {
-      setIsUpdatingStatus(null);
-    }
-  };
+    },
+  });
 
   const getRoleBadge = (role: string) => {
     switch (role) {
@@ -223,46 +177,52 @@ export default function DashboardPage() {
       value: stats?.totalVisitors?.toLocaleString() || "0",
       icon: IconUsers,
       description: "Total website visitors",
-      trend: undefined,
     },
     {
       title: "Total Purchases",
       value: stats?.totalPurchases?.toLocaleString() || "0",
       icon: IconShoppingCart,
       description: "Total orders placed",
-      trend: undefined,
     },
     {
       title: "Total Users",
       value: stats?.totalUsers?.toLocaleString() || "0",
       icon: IconUserCheck,
       description: "Registered users",
-      trend: undefined,
     },
     {
       title: "Total Bookings",
       value: stats?.totalBookings?.toLocaleString() || "0",
       icon: IconCalendar,
       description: "Event bookings",
-      trend: undefined,
     },
     {
       title: "Total Products",
       value: stats?.totalClothes?.toLocaleString() || "0",
       icon: IconPackage,
       description: "Total products in inventory",
-      trend: undefined,
     },
     {
       title: "Active Admins",
       value: stats?.activeAdmins?.toLocaleString() || "0",
       icon: IconUsers,
       description: "Active administrators",
-      trend: undefined,
     },
   ];
 
-  if (isLoading) {
+  const isInitialLoading = statsPending || adminsPending;
+  const isBackgroundRefreshing =
+    (statsFetching || adminsFetching) && !isInitialLoading;
+  const deletingAdminId =
+    deleteAdminMutation.isPending && deleteAdminMutation.variables
+      ? deleteAdminMutation.variables
+      : null;
+  const updatingStatusId =
+    toggleStatusMutation.isPending && toggleStatusMutation.variables
+      ? toggleStatusMutation.variables.id
+      : null;
+
+  if (isInitialLoading) {
     return (
       <ProtectedRoute>
         <SidebarProvider
@@ -322,12 +282,51 @@ export default function DashboardPage() {
                         Welcome to your admin dashboard
                       </p>
                     </div>
+                    <div className="flex items-center gap-2">
+                      {isBackgroundRefreshing && (
+                        <span className="text-xs text-muted-foreground flex items-center gap-1">
+                          <IconLoader className="h-3 w-3 animate-spin" />
+                          Updating...
+                        </span>
+                      )}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void invalidateDashboard()}
+                        disabled={isBackgroundRefreshing}
+                      >
+                        <IconRefresh
+                          className={`h-4 w-4 mr-2 ${
+                            isBackgroundRefreshing ? "animate-spin" : ""
+                          }`}
+                        />
+                        Refresh
+                      </Button>
+                    </div>
                   </div>
+
+                  {(statsError || adminsError) && (
+                    <Card className="mb-6 border-destructive/50">
+                      <CardContent className="pt-6 flex items-center justify-between gap-4">
+                        <p className="text-sm text-destructive">
+                          Failed to load some dashboard data. Showing cached
+                          values when available.
+                        </p>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => void invalidateDashboard()}
+                        >
+                          Retry
+                        </Button>
+                      </CardContent>
+                    </Card>
+                  )}
 
                   {/* Stats Cards */}
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
-                    {statsData.map((stat, index) => (
-                      <Card key={index}>
+                    {statsData.map((stat) => (
+                      <Card key={stat.title}>
                         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                           <CardTitle className="text-sm font-medium">
                             {stat.title}
@@ -338,9 +337,6 @@ export default function DashboardPage() {
                           <div className="text-2xl font-bold">{stat.value}</div>
                           <p className="text-xs text-muted-foreground">
                             {stat.description}
-                          </p>
-                          <p className="text-xs text-green-600 mt-1">
-                            {stat.trend}
                           </p>
                         </CardContent>
                       </Card>
@@ -464,10 +460,10 @@ export default function DashboardPage() {
                                 Cancel
                               </Button>
                               <Button
-                                onClick={handleAddAdmin}
-                                disabled={isAddingAdmin}
+                                onClick={() => addAdminMutation.mutate()}
+                                disabled={addAdminMutation.isPending}
                               >
-                                {isAddingAdmin ? (
+                                {addAdminMutation.isPending ? (
                                   <>
                                     <IconLoader className="h-4 w-4 mr-2 animate-spin" />
                                     Adding...
@@ -524,11 +520,14 @@ export default function DashboardPage() {
                                   variant="ghost"
                                   size="sm"
                                   onClick={() =>
-                                    handleToggleStatus(admin.id, admin.status)
+                                    toggleStatusMutation.mutate({
+                                      id: admin.id,
+                                      status: admin.status,
+                                    })
                                   }
-                                  disabled={isUpdatingStatus === admin.id}
+                                  disabled={updatingStatusId === admin.id}
                                 >
-                                  {isUpdatingStatus === admin.id ? (
+                                  {updatingStatusId === admin.id ? (
                                     <IconLoader className="h-4 w-4 animate-spin" />
                                   ) : admin.status === "active" ? (
                                     <IconToggleRight className="h-4 w-4" />
@@ -539,11 +538,13 @@ export default function DashboardPage() {
                                 <Button
                                   variant="ghost"
                                   size="sm"
-                                  onClick={() => handleDeleteAdmin(admin.id)}
-                                  disabled={isDeletingAdmin === admin.id}
+                                  onClick={() =>
+                                    deleteAdminMutation.mutate(admin.id)
+                                  }
+                                  disabled={deletingAdminId === admin.id}
                                   className="text-red-500 hover:text-red-700"
                                 >
-                                  {isDeletingAdmin === admin.id ? (
+                                  {deletingAdminId === admin.id ? (
                                     <IconLoader className="h-4 w-4 animate-spin" />
                                   ) : (
                                     <IconTrash className="h-4 w-4" />
