@@ -26,51 +26,36 @@ import {
 import { ProtectedRoute } from "@/components/protected-route";
 import { apiClient, AppSettings } from "@/lib/api";
 import { toast } from "sonner";
+import { useAppSettingsQuery, useInvalidateQueries } from "@/hooks/use-app-queries";
 
+const defaultSettings: AppSettings = {
+  id: 1,
+  taxRate: 10.0,
+  freeShippingThreshold: 100.0,
+  largeOrderQuantityThreshold: 10,
+  largeOrderDeliveryFee: 50.0,
+  currencySymbol: "₵",
+  currencyCode: "GHS",
+  updatedAt: new Date().toISOString(),
+};
 export default function SettingsPage() {
-  const [settings, setSettings] = useState<AppSettings>({
-    id: 1,
-    taxRate: 10.0,
-    freeShippingThreshold: 100.0,
-    largeOrderQuantityThreshold: 10,
-    largeOrderDeliveryFee: 50.0,
-    currencySymbol: "₵",
-    currencyCode: "GHS",
-    updatedAt: new Date().toISOString(),
-  });
-  const [isLoading, setIsLoading] = useState(true);
+  const invalidate = useInvalidateQueries();
+  const { data, isPending, isFetching, refetch } = useAppSettingsQuery();
+  const remoteSettings = (data as { settings?: AppSettings } | undefined)?.settings;
+  const [settings, setSettings] = useState<AppSettings>(defaultSettings);
+  const [originalSettings, setOriginalSettings] = useState<AppSettings | null>(null);
+  const isLoading = isPending && !remoteSettings;
   const [isSaving, setIsSaving] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
-  const [originalSettings, setOriginalSettings] = useState<AppSettings | null>(
-    null
-  );
 
   useEffect(() => {
-    fetchSettings();
-  }, []);
-
-  const fetchSettings = async () => {
-    try {
-      setIsLoading(true);
-      const response = await apiClient.getAppSettings();
-
-      // Check if response has data and settings
-      if (response.data && response.data.settings) {
-        setSettings(response.data.settings);
-        setOriginalSettings(response.data.settings);
-      } else {
-        // Use default settings if API doesn't return data
-        console.warn("Settings API returned no data, using defaults");
-        toast.info("Using default settings - API endpoint not available");
-      }
-    } catch (error) {
-      console.error("Error fetching settings:", error);
-      toast.error("Failed to load settings - using defaults");
-      // Keep the default settings that were initialized
-    } finally {
-      setIsLoading(false);
+    if (remoteSettings) {
+      setSettings(remoteSettings);
+      setOriginalSettings(remoteSettings);
     }
-  };
+  }, [remoteSettings]);
+
+  const fetchSettings = () => void refetch();
 
   const handleSettingChange = (
     key: keyof AppSettings,

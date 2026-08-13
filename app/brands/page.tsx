@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useRef } from "react";
 import { AppSidebar } from "@/components/app-sidebar";
 import { SiteHeader } from "@/components/site-header";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -33,15 +33,20 @@ import {
   IconLoader,
   IconTag,
 } from "@tabler/icons-react";
-import { apiClient, Brand, BrandsResponse } from "@/lib/api";
+import { apiClient, Brand } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 import { ProtectedRoute } from "@/components/protected-route";
 import Image from "next/image";
+import {
+  useBrandsQuery,
+  useInvalidateQueries,
+} from "@/hooks/use-app-queries";
 
 export default function BrandsPage() {
-  const [brands, setBrands] = useState<Brand[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const invalidate = useInvalidateQueries();
+  const { data: brands = [], isPending } = useBrandsQuery();
+  const isLoading = isPending && brands.length === 0;
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [editingBrand, setEditingBrand] = useState<Brand | null>(null);
@@ -64,30 +69,7 @@ export default function BrandsPage() {
     logoUrl: "",
   });
 
-  useEffect(() => {
-    fetchBrands();
-  }, []);
-
-  const fetchBrands = async () => {
-    try {
-      setIsLoading(true);
-      const response = await apiClient.getBrands();
-
-      if (response.data && (response.data as BrandsResponse).brands) {
-        setBrands((response.data as BrandsResponse).brands);
-      } else if (response.data && Array.isArray(response.data)) {
-        setBrands(response.data);
-      } else {
-        setBrands([]);
-      }
-    } catch (error) {
-      console.error("Error fetching brands:", error);
-      toast.error("Failed to load brands");
-      setBrands([]);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const refreshBrands = () => void invalidate.brands();
 
   const handleAddBrand = async () => {
     try {
@@ -138,7 +120,7 @@ export default function BrandsPage() {
           description: "",
           logoUrl: "",
         });
-        fetchBrands(); // Refresh the list
+        refreshBrands();
       }
     } catch (error) {
       console.error("Error creating brand:", error);
@@ -162,7 +144,7 @@ export default function BrandsPage() {
         throw new Error(message);
       }
       toast.success("Brand deleted successfully");
-      fetchBrands(); // Refresh the list
+      refreshBrands();
     } catch (error) {
       console.error("Error deleting brand:", error);
       toast.error("Failed to delete brand");
@@ -224,7 +206,7 @@ export default function BrandsPage() {
       toast.success("Brand updated successfully");
       setIsEditDialogOpen(false);
       setEditingBrand(null);
-      fetchBrands();
+      refreshBrands();
     } catch (error) {
       console.error("Error updating brand:", error);
       toast.error("Failed to update brand");

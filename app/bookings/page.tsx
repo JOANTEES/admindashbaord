@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo } from "react";
 import { AppSidebar } from "@/components/app-sidebar";
 import { SiteHeader } from "@/components/site-header";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -45,6 +45,7 @@ import {
 import { ProtectedRoute } from "@/components/protected-route";
 import { toast } from "sonner";
 import { apiClient } from "@/lib/api";
+import { useBookingsQuery, useInvalidateQueries } from "@/hooks/use-app-queries";
 
 interface Booking {
   id: string;
@@ -66,7 +67,32 @@ interface Booking {
 }
 
 export default function BookingsPage() {
-  const [bookings, setBookings] = useState<Booking[]>([]);
+  const invalidate = useInvalidateQueries();
+  const { data: rawBookings = [], isPending } = useBookingsQuery();
+
+  const bookings = useMemo(() => {
+    return (rawBookings as Array<Record<string, unknown>>).map((b) => ({
+      id: String(b.id),
+      name: String(b.name ?? ""),
+      email: String(b.email ?? ""),
+      phone: String(b.phone || ""),
+      eventTitle: String(b.event_title ?? b.eventTitle ?? ""),
+      eventType: String(b.event_type ?? b.eventType ?? ""),
+      date:
+        typeof b.date === "string"
+          ? b.date
+          : new Date(String(b.date)).toISOString().split("T")[0],
+      time: String(b.time || ""),
+      duration: b.duration != null ? Number(b.duration) : undefined,
+      location: String(b.location || ""),
+      price: Number(b.price),
+      status: String(b.status) as Booking["status"],
+      paymentStatus: String(b.payment_status ?? b.paymentStatus) as Booking["paymentStatus"],
+      paidTotal: Number(b.paid_total ?? b.paidTotal ?? 0),
+      notes: String(b.notes || ""),
+      createdAt: String(b.created_at ?? b.createdAt ?? ""),
+    }));
+  }, [rawBookings]);
 
   const [formData, setFormData] = useState({
     name: "",
@@ -91,69 +117,7 @@ export default function BookingsPage() {
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
   const [isDialogOpen, setIsDialogOpen] = useState(false);
 
-  // Fetch bookings from backend
-  useEffect(() => {
-    const load = async () => {
-      try {
-        const res = await apiClient.getBookings();
-        const payload = res.data as {
-          bookings?: Array<{
-            id: number;
-            name: string;
-            email: string;
-            phone: string;
-            event_title: string;
-            event_type: string;
-            date: string;
-            time: string;
-            duration: number;
-            location: string;
-            price: number;
-            status: string;
-            payment_status: string;
-            notes: string;
-            paid_total: number;
-            created_at: string;
-            updated_at: string;
-          }>;
-        };
-        if (payload.bookings) {
-          const transformed: Booking[] = payload.bookings.map((b) => ({
-            id: String(b.id),
-            name: b.name,
-            email: b.email,
-            phone: b.phone || "",
-            eventTitle: b.event_title,
-            eventType: b.event_type || "",
-            date:
-              typeof b.date === "string"
-                ? b.date
-                : new Date(b.date).toISOString().split("T")[0],
-            time: b.time || "",
-            duration: b.duration ?? undefined,
-            location: b.location || "",
-            price: Number(b.price),
-            status: b.status as
-              | "confirmed"
-              | "pending"
-              | "cancelled"
-              | "completed",
-            paymentStatus: b.payment_status as "paid" | "pending" | "partial",
-            paidTotal: Number(b.paid_total ?? 0),
-            notes: b.notes || "",
-            createdAt: b.created_at,
-          }));
-          setBookings(transformed);
-        } else {
-          setBookings([]);
-        }
-      } catch (e) {
-        console.error("Failed to load bookings", e);
-        toast.error("Failed to load bookings");
-      }
-    };
-    load();
-  }, []);
+  const refreshBookings = () => void invalidate.bookings();
 
   // Filter and sort bookings
   const filteredAndSortedBookings = useMemo(() => {
@@ -299,7 +263,7 @@ export default function BookingsPage() {
           notes: b.notes || "",
           createdAt: b.created_at,
         };
-        setBookings([...bookings, newBooking]);
+        refreshBookings();
       }
       setFormData({
         name: "",
@@ -328,11 +292,7 @@ export default function BookingsPage() {
   ) => {
     try {
       await apiClient.updateBookingStatus(id, newStatus);
-      setBookings(
-        bookings.map((booking) =>
-          booking.id === id ? { ...booking, status: newStatus } : booking
-        )
-      );
+      refreshBookings();
       toast.success(`Booking status updated to ${newStatus}`);
     } catch (e) {
       console.error("Failed to update booking status", e);
@@ -343,7 +303,7 @@ export default function BookingsPage() {
   const handleDelete = async (id: string) => {
     try {
       await apiClient.deleteBooking(id);
-      setBookings(bookings.filter((booking) => booking.id !== id));
+      refreshBookings();
       toast.success("Booking deleted successfully!");
     } catch (e) {
       console.error("Failed to delete booking", e);

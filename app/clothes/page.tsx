@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { AppSidebar } from "@/components/app-sidebar";
 import { SiteHeader } from "@/components/site-header";
@@ -48,8 +48,13 @@ import {
   Product,
   Brand,
   Category,
-  ProductsResponse,
 } from "@/lib/api";
+import {
+  useProductsQuery,
+  useBrandsQuery,
+  useCategoriesFlatQuery,
+  useInvalidateQueries,
+} from "@/hooks/use-app-queries";
 import { toast } from "sonner";
 import { ProtectedRoute } from "@/components/protected-route";
 import Image from "next/image";
@@ -59,8 +64,17 @@ import Link from "next/link";
 
 export default function ClothesPage() {
   const router = useRouter();
-  const [clothes, setClothes] = useState<Product[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const invalidate = useInvalidateQueries();
+  const {
+    data: productsData,
+    isPending: productsPending,
+    isFetching: productsFetching,
+  } = useProductsQuery();
+  const { data: brands = [] } = useBrandsQuery();
+  const { data: categoriesFlat = [] } = useCategoriesFlatQuery();
+  const clothes = productsData?.products ?? [];
+  const inventorySummary = productsData?.inventorySummary ?? null;
+  const isLoading = productsPending && !productsData;
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -115,19 +129,6 @@ export default function ClothesPage() {
   });
   const [editFormFiles, setEditFormFiles] = useState<File[]>([]);
   const [editFormImageUrls, setEditFormImageUrls] = useState<string[]>([]);
-
-  useEffect(() => {
-    fetchClothes();
-    fetchBrandsAndCategories();
-  }, []);
-
-  const [brands, setBrands] = useState<Brand[]>([]);
-  const [categoriesFlat, setCategoriesFlat] = useState<Category[]>([]);
-  const [inventorySummary, setInventorySummary] = useState<{
-    totalInventoryValue: number;
-    totalItemsInStock: number;
-    totalVariants: number;
-  } | null>(null);
 
   // Build hierarchical labels for categories (e.g., "Men's Clothing / T-Shirts")
   const categoryById = useMemo(() => {
@@ -195,23 +196,6 @@ export default function ClothesPage() {
     return { profit, margin };
   };
 
-  const fetchBrandsAndCategories = async () => {
-    try {
-      const [b, c] = await Promise.all([
-        apiClient.getBrands(),
-        apiClient.getCategoriesFlat(),
-      ]);
-      const brandsData = (b.data as { brands?: Brand[]; data?: unknown })
-        .brands;
-      const catsData = (c.data as { categories?: Category[]; data?: unknown })
-        .categories;
-      setBrands(Array.isArray(brandsData) ? brandsData : []);
-      setCategoriesFlat(Array.isArray(catsData) ? catsData : []);
-    } catch {
-      // non-fatal
-    }
-  };
-
   // Function to build full category path
   const getCategoryPath = (
     category: string | { id: string; name: string } | undefined
@@ -244,32 +228,7 @@ export default function ClothesPage() {
     return names.join(" / ");
   };
 
-  const fetchClothes = async () => {
-    try {
-      setIsLoading(true);
-      const response = await apiClient.getProducts();
-
-      if (response.data && (response.data as ProductsResponse).products) {
-        const data = response.data as ProductsResponse;
-        setClothes(data.products);
-        setInventorySummary(data.inventorySummary);
-      } else if (response.data && Array.isArray(response.data)) {
-        // Fallback for old response format
-        setClothes(response.data);
-        setInventorySummary(null);
-      } else {
-        setClothes([]);
-        setInventorySummary(null);
-      }
-    } catch (error) {
-      console.error("Error fetching clothes:", error);
-      toast.error("Failed to load clothes");
-      setClothes([]);
-      setInventorySummary(null);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const refreshClothes = () => void invalidate.products();
 
   const handleAddClothes = async () => {
     try {
@@ -373,7 +332,7 @@ export default function ClothesPage() {
         });
         setFormFiles([]);
         setFormImageUrls([]);
-        fetchClothes(); // Refresh the list
+        refreshClothes();
       }
     } catch (error) {
       console.error("Error adding clothes:", error);
@@ -397,7 +356,7 @@ export default function ClothesPage() {
         throw new Error(message);
       }
       toast.success("Clothes deleted successfully");
-      fetchClothes(); // Refresh the list
+      refreshClothes();
     } catch (error) {
       console.error("Error deleting clothes:", error);
       toast.error("Failed to delete clothes");
@@ -528,7 +487,7 @@ export default function ClothesPage() {
       setEditingProduct(null);
       setEditFormFiles([]);
       setEditFormImageUrls([]);
-      fetchClothes();
+      refreshClothes();
     } catch (error) {
       console.error("Error updating clothes:", error);
       toast.error("Failed to update clothes");

@@ -75,8 +75,10 @@ export default function DashboardPage() {
   } = useQuery({
     queryKey: dashboardKeys.stats(),
     queryFn: fetchDashboardStats,
-    refetchInterval: 30_000,
+    staleTime: 45_000,
+    refetchInterval: 45_000,
     refetchIntervalInBackground: false,
+    placeholderData: (previous) => previous,
   });
 
   const {
@@ -87,8 +89,10 @@ export default function DashboardPage() {
   } = useQuery({
     queryKey: dashboardKeys.admins(),
     queryFn: fetchAdmins,
-    refetchInterval: 30_000,
+    staleTime: 45_000,
+    refetchInterval: 45_000,
     refetchIntervalInBackground: false,
+    placeholderData: (previous) => previous,
   });
 
   const invalidateDashboard = () =>
@@ -210,7 +214,7 @@ export default function DashboardPage() {
     },
   ];
 
-  const isInitialLoading = statsPending || adminsPending;
+  const isInitialLoading = statsPending && !stats;
   const isBackgroundRefreshing =
     (statsFetching || adminsFetching) && !isInitialLoading;
   const deletingAdminId =
@@ -478,7 +482,12 @@ export default function DashboardPage() {
                       </div>
                     </CardHeader>
                     <CardContent>
-                      {admins.length === 0 ? (
+                      {adminsPending && admins.length === 0 ? (
+                        <div className="flex items-center justify-center py-8 gap-2 text-muted-foreground">
+                          <IconLoader className="h-5 w-5 animate-spin" />
+                          Loading admins...
+                        </div>
+                      ) : admins.length === 0 ? (
                         <div className="text-center py-8">
                           <IconUsers className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
                           <h3 className="text-lg font-medium mb-2">

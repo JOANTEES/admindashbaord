@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useMemo } from "react";
 import { AppSidebar } from "@/components/app-sidebar";
 import { SiteHeader } from "@/components/site-header";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -46,8 +46,13 @@ import {
   Product,
   Brand,
   Category,
-  ProductsResponse,
 } from "@/lib/api";
+import {
+  useProductsQuery,
+  useBrandsQuery,
+  useCategoriesFlatQuery,
+  useInvalidateQueries,
+} from "@/hooks/use-app-queries";
 import { toast } from "sonner";
 import { ProtectedRoute } from "@/components/protected-route";
 import Image from "next/image";
@@ -56,8 +61,16 @@ import { MultiImageUpload } from "@/components/multi-image-upload";
 import Link from "next/link";
 
 export default function SashPage() {
-  const [sashes, setSashes] = useState<Product[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const invalidate = useInvalidateQueries();
+  const {
+    data: productsData,
+    isPending: productsPending,
+  } = useProductsQuery();
+  const { data: brands = [] } = useBrandsQuery();
+  const { data: categoriesFlat = [] } = useCategoriesFlatQuery();
+  const sashes = productsData?.products ?? [];
+  const inventorySummary = productsData?.inventorySummary ?? null;
+  const isLoading = productsPending && !productsData;
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -112,19 +125,6 @@ export default function SashPage() {
   });
   const [editFormFiles, setEditFormFiles] = useState<File[]>([]);
   const [editFormImageUrls, setEditFormImageUrls] = useState<string[]>([]);
-
-  useEffect(() => {
-    fetchSashes();
-    fetchBrandsAndCategories();
-  }, []);
-
-  const [brands, setBrands] = useState<Brand[]>([]);
-  const [categoriesFlat, setCategoriesFlat] = useState<Category[]>([]);
-  const [inventorySummary, setInventorySummary] = useState<{
-    totalInventoryValue: number;
-    totalItemsInStock: number;
-    totalVariants: number;
-  } | null>(null);
 
   // Build hierarchical labels for categories (e.g., "Men's Clothing / T-Shirts")
   const categoryById = useMemo(() => {
@@ -192,23 +192,6 @@ export default function SashPage() {
     return { profit, margin };
   };
 
-  const fetchBrandsAndCategories = async () => {
-    try {
-      const [b, c] = await Promise.all([
-        apiClient.getBrands(),
-        apiClient.getCategoriesFlat(),
-      ]);
-      const brandsData = (b.data as { brands?: Brand[]; data?: unknown })
-        .brands;
-      const catsData = (c.data as { categories?: Category[]; data?: unknown })
-        .categories;
-      setBrands(Array.isArray(brandsData) ? brandsData : []);
-      setCategoriesFlat(Array.isArray(catsData) ? catsData : []);
-    } catch {
-      // non-fatal
-    }
-  };
-
   // Function to build full category path
   const getCategoryPath = (
     category: string | { id: string; name: string } | undefined
@@ -241,32 +224,7 @@ export default function SashPage() {
     return names.join(" / ");
   };
 
-  const fetchSashes = async () => {
-    try {
-      setIsLoading(true);
-      const response = await apiClient.getProducts();
-
-      if (response.data && (response.data as ProductsResponse).products) {
-        const data = response.data as ProductsResponse;
-        setSashes(data.products);
-        setInventorySummary(data.inventorySummary);
-      } else if (response.data && Array.isArray(response.data)) {
-        // Fallback for old response format
-        setSashes(response.data);
-        setInventorySummary(null);
-      } else {
-        setSashes([]);
-        setInventorySummary(null);
-      }
-    } catch (error) {
-      console.error("Error fetching sash products:", error);
-      toast.error("Failed to load sash products");
-      setSashes([]);
-      setInventorySummary(null);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const refreshSashes = () => void invalidate.products();
 
   const handleAddSash = async () => {
     try {
@@ -370,7 +328,7 @@ export default function SashPage() {
         });
         setFormFiles([]);
         setFormImageUrls([]);
-        fetchSashes(); // Refresh the list
+        refreshSashes();
       }
     } catch (error) {
       console.error("Error adding sash product:", error);
@@ -394,7 +352,7 @@ export default function SashPage() {
         throw new Error(message);
       }
       toast.success("Sash product deleted successfully");
-      fetchSashes(); // Refresh the list
+      refreshSashes();
     } catch (error) {
       console.error("Error deleting sash product:", error);
       toast.error("Failed to delete sash product");
@@ -525,7 +483,7 @@ export default function SashPage() {
       setEditingProduct(null);
       setEditFormFiles([]);
       setEditFormImageUrls([]);
-      fetchSashes();
+      refreshSashes();
     } catch (error) {
       console.error("Error updating sash product:", error);
       toast.error("Failed to update sash product");

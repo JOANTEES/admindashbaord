@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { AppSidebar } from "@/components/app-sidebar";
 import { SiteHeader } from "@/components/site-header";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -46,6 +46,7 @@ import {
 import { ProtectedRoute } from "@/components/protected-route";
 import { apiClient } from "@/lib/api";
 import { toast } from "sonner";
+import { useUsersQuery, useInvalidateQueries } from "@/hooks/use-app-queries";
 
 interface User {
   id: string;
@@ -60,9 +61,55 @@ interface User {
   permissions: string[];
 }
 
+function getRolePermissions(role: string) {
+  switch (role) {
+    case "admin":
+      return ["all"];
+    case "manager":
+      return ["bookings", "users", "reports", "clothes"];
+    case "staff":
+      return ["bookings", "clothes"];
+    case "viewer":
+      return ["reports"];
+    case "customer":
+      return ["profile"];
+    default:
+      return [];
+  }
+}
+
 export default function UsersPage() {
-  const [users, setUsers] = useState<User[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const invalidate = useInvalidateQueries();
+  const { data: rawUsers = [], isPending } = useUsersQuery();
+  const users = useMemo(() => {
+    type BackendUser = {
+      id: string;
+      first_name: string;
+      last_name: string;
+      email: string;
+      phone?: string;
+      role?: string;
+      is_active?: boolean;
+      department?: string;
+      last_login?: string;
+      created_at?: string;
+    };
+    return (rawUsers as BackendUser[])
+      .filter((u) => (u.role || "customer") === "customer")
+      .map((user) => ({
+        id: user.id,
+        name: `${user.first_name} ${user.last_name}`,
+        email: user.email,
+        phone: user.phone || "",
+        role: (user.role || "customer") as User["role"],
+        status: (user.is_active === false ? "inactive" : "active") as User["status"],
+        department: user.department || "General",
+        lastLogin: user.last_login || "",
+        createdAt: user.created_at || new Date().toISOString(),
+        permissions: getRolePermissions(user.role || "customer"),
+      }));
+  }, [rawUsers]);
+  const isLoading = isPending && users.length === 0;
   const [formData, setFormData] = useState({
     firstName: "",
     lastName: "",
@@ -97,61 +144,7 @@ export default function UsersPage() {
   } | null>(null);
   const [isViewLoading, setIsViewLoading] = useState(false);
 
-  // Fetch users from backend
-  const fetchUsers = useCallback(async () => {
-    try {
-      setIsLoading(true);
-      const response = await apiClient.getUsers();
-      type BackendUser = {
-        id: string;
-        first_name: string;
-        last_name: string;
-        email: string;
-        phone?: string;
-        role?: string;
-        is_active?: boolean;
-        department?: string;
-        last_login?: string;
-        created_at?: string;
-      };
-      const data = response.data as { users?: BackendUser[] };
-      if (data && data.users) {
-        // Transform backend data to match frontend interface
-        const transformedUsers = data.users
-          .filter((u) => (u.role || "customer") === "customer")
-          .map((user) => ({
-            id: user.id,
-            name: `${user.first_name} ${user.last_name}`,
-            email: user.email,
-            phone: user.phone || "",
-            role: (user.role || "customer") as
-              | "admin"
-              | "manager"
-              | "staff"
-              | "viewer"
-              | "customer",
-            status: (user.is_active === false ? "inactive" : "active") as
-              | "active"
-              | "inactive"
-              | "suspended",
-            department: user.department || "General",
-            lastLogin: user.last_login || "",
-            createdAt: user.created_at || new Date().toISOString(),
-            permissions: getRolePermissions(user.role || "customer"),
-          }));
-        setUsers(transformedUsers);
-      }
-    } catch (error) {
-      console.error("Error fetching users:", error);
-      toast.error("Failed to load users");
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchUsers();
-  }, [fetchUsers]);
+  const refreshUsers = () => void invalidate.users();
 
   // Filter and sort users
   const filteredAndSortedUsers = useMemo(() => {
@@ -243,23 +236,6 @@ export default function UsersPage() {
   const roles = ["customer"]; // Only customers visible here
   const statuses = ["active", "inactive", "suspended"];
 
-  const getRolePermissions = (role: string) => {
-    switch (role) {
-      case "admin":
-        return ["all"];
-      case "manager":
-        return ["bookings", "users", "reports", "clothes"];
-      case "staff":
-        return ["bookings", "clothes"];
-      case "viewer":
-        return ["reports"];
-      case "customer":
-        return ["profile"];
-      default:
-        return [];
-    }
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -294,7 +270,7 @@ export default function UsersPage() {
 
         if (response.data) {
           toast.success("User updated successfully!");
-          fetchUsers(); // Refresh the list
+          refreshUsers();
         }
       } else {
         // Create new user using registration endpoint
@@ -307,7 +283,7 @@ export default function UsersPage() {
 
         if (response.data) {
           toast.success("User created successfully!");
-          fetchUsers(); // Refresh the list
+          refreshUsers();
         }
       }
 
@@ -352,7 +328,7 @@ export default function UsersPage() {
       const response = await apiClient.updateUserStatus(id, newStatus);
       if (response.data) {
         toast.success(`User status updated to ${newStatus}`);
-        fetchUsers(); // Refresh the list
+        refreshUsers();
       }
     } catch (error) {
       console.error("Error updating user status:", error);
@@ -365,7 +341,7 @@ export default function UsersPage() {
       const response = await apiClient.deleteUser(id);
       if (response.data) {
         toast.success("User deleted successfully!");
-        fetchUsers(); // Refresh the list
+        refreshUsers();
       }
     } catch (error) {
       console.error("Error deleting user:", error);

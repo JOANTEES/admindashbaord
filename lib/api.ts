@@ -1,6 +1,5 @@
 // API client for frontend-backend communication
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "/backend-api";
 
 class ApiClient {
   private baseURL: string;
@@ -97,9 +96,8 @@ class ApiClient {
       const token = this.getToken();
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
-        "Cache-Control": "no-cache, no-store, must-revalidate",
+        "Cache-Control": "no-cache",
         Pragma: "no-cache",
-        Expires: "0",
         ...options.headers,
       };
 
@@ -1126,6 +1124,34 @@ class ApiClient {
       body: JSON.stringify({ stock_quantity: stockQuantity }),
     });
   }
+
+  // Reviews (admin moderation)
+  async getAdminReviews() {
+    return this.request<{
+      success: boolean;
+      message?: string;
+      reviews: Review[];
+    }>("/reviews/admin");
+  }
+
+  async approveReview(id: string | number) {
+    return this.request<{
+      success: boolean;
+      message?: string;
+      review?: Review;
+    }>(`/reviews/admin/${id}/approve`, {
+      method: "PUT",
+    });
+  }
+
+  async deleteReview(id: string | number) {
+    return this.request<{
+      success: boolean;
+      message?: string;
+    }>(`/reviews/admin/${id}`, {
+      method: "DELETE",
+    });
+  }
 }
 
 export const apiClient = new ApiClient(API_BASE_URL);
@@ -1202,6 +1228,21 @@ export interface DashboardStats {
   totalBookings: number;
   totalClothes: number;
   activeAdmins: number;
+}
+
+export interface Review {
+  id: number;
+  user_id: number | null;
+  guest_name: string | null;
+  rating: number;
+  review_text: string;
+  is_approved: boolean;
+  is_flagged: boolean;
+  flag_reason: string | null;
+  created_at: string;
+  updated_at: string;
+  display_name?: string;
+  is_authenticated_user?: boolean;
 }
 
 export interface DeliveryZone {

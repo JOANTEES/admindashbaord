@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect, Fragment } from "react";
+import { useState, useMemo, Fragment } from "react";
 import { AppSidebar } from "@/components/app-sidebar";
 import { SiteHeader } from "@/components/site-header";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -47,6 +47,7 @@ import {
 import { ProtectedRoute } from "@/components/protected-route";
 import { toast } from "sonner";
 import { apiClient } from "@/lib/api";
+import { usePaymentsQuery, useInvalidateQueries } from "@/hooks/use-app-queries";
 
 interface PaymentTransaction {
   amount: number;
@@ -112,52 +113,9 @@ const calculatePaymentProgress = (payment: Payment): number => {
   return (calculateAmountPaid(payment) / payment.amount) * 100;
 };
 
-export default function PaymentsPage() {
-  const [payments, setPayments] = useState<Payment[]>([]);
 
-  const [partialPaymentData, setPartialPaymentData] = useState({
-    amount: "",
-    method: "cash" as "cash" | "bank_transfer" | "check" | "paystack",
-    notes: "",
-  });
-
-  const [searchTerm, setSearchTerm] = useState("");
-  const [selectedStatus, setSelectedStatus] = useState("all");
-  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState("all");
-  const [sortBy, setSortBy] = useState<
-    "date" | "amount" | "status" | "customer"
-  >("date");
-  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
-  const [selectedPaymentForPartial, setSelectedPaymentForPartial] =
-    useState<Payment | null>(null);
-  const [isPartialPaymentDialogOpen, setIsPartialPaymentDialogOpen] =
-    useState(false);
-  const [expandedPayments, setExpandedPayments] = useState<Set<string>>(
-    new Set()
-  );
-
-  useEffect(() => {
-    const load = async () => {
-      try {
-        const res = await apiClient.getPayments();
-        const payload = res.data as {
-          payments?: Array<Record<string, unknown>>;
-        };
-
-        console.log("🔍 Raw API response:", res);
-        console.log("🔍 Raw payment data from API:", payload.payments);
-
-        // Let's examine one payment in detail to see what fields are available
-        if (payload.payments && payload.payments.length > 0) {
-          console.log(
-            "🔍 Detailed examination of first payment:",
-            payload.payments[0]
-          );
-          console.log("🔍 Available fields:", Object.keys(payload.payments[0]));
-        }
-
-        if (payload.payments) {
-          const mapped: Payment[] = payload.payments.map((p) => {
+function mapPayments(raw: Array<Record<string, unknown>>): Payment[] {
+  return raw.map((p) => {
             console.log(`🔍 Mapping payment ${p.id}:`, p);
             return {
               id: String(p.id ?? ""),
@@ -227,17 +185,37 @@ export default function PaymentsPage() {
               processedBy: "",
             };
           });
-          setPayments(mapped);
-        } else {
-          setPayments([]);
-        }
-      } catch (e) {
-        console.error("Failed to load payments", e);
-        toast.error("Failed to load payments");
-      }
-    };
-    load();
-  }, []);
+}
+
+export default function PaymentsPage() {
+  const invalidate = useInvalidateQueries();
+  const { data: rawPayments = [], isPending } = usePaymentsQuery();
+  const payments = useMemo(
+    () => mapPayments(rawPayments as Array<Record<string, unknown>>),
+    [rawPayments]
+  );
+  const refreshPayments = () => void invalidate.payments();
+
+  const [partialPaymentData, setPartialPaymentData] = useState({
+    amount: "",
+    method: "cash" as "cash" | "bank_transfer" | "check" | "paystack",
+    notes: "",
+  });
+
+  const [searchTerm, setSearchTerm] = useState("");
+  const [selectedStatus, setSelectedStatus] = useState("all");
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState("all");
+  const [sortBy, setSortBy] = useState<
+    "date" | "amount" | "status" | "customer"
+  >("date");
+  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
+  const [selectedPaymentForPartial, setSelectedPaymentForPartial] =
+    useState<Payment | null>(null);
+  const [isPartialPaymentDialogOpen, setIsPartialPaymentDialogOpen] =
+    useState(false);
+  const [expandedPayments, setExpandedPayments] = useState<Set<string>>(
+    new Set()
+  );
 
   // Filter and sort payments
   const filteredAndSortedPayments = useMemo(() => {
@@ -354,83 +332,7 @@ export default function PaymentsPage() {
       setSelectedPaymentForPartial(null);
 
       // Reload payments to get updated data
-      const res = await apiClient.getPayments();
-      const payload = res.data as { payments?: Array<Record<string, unknown>> };
-      if (payload.payments) {
-        const mapped: Payment[] = payload.payments.map((p) => ({
-          id: String(p.id ?? ""),
-          booking_id: String((p as { booking_id?: unknown }).booking_id ?? ""),
-          order_id: String((p as { order_id?: unknown }).order_id ?? ""),
-          amount: Number((p as { amount?: unknown }).amount ?? 0),
-          currency: String((p as { currency?: unknown }).currency ?? "GHS"),
-          method: String(
-            (p as { method?: unknown }).method ?? "cash"
-          ) as Payment["method"],
-          status: String(
-            (p as { status?: unknown }).status ?? "pending"
-          ) as Payment["status"],
-          provider: String(
-            (p as { provider?: unknown }).provider ?? "manual"
-          ) as Payment["provider"],
-          payment_history: (p as { payment_history?: unknown }).payment_history
-            ? {
-                transactions: (
-                  (p as { payment_history?: { transactions?: unknown[] } })
-                    .payment_history?.transactions || []
-                ).map((tx: unknown) => ({
-                  amount: Number((tx as { amount?: unknown }).amount || 0), // Ensure transaction amounts are numbers
-                  method: String((tx as { method?: unknown }).method || "cash"),
-                  timestamp: String(
-                    (tx as { timestamp?: unknown }).timestamp || ""
-                  ),
-                  notes: (tx as { notes?: unknown }).notes
-                    ? String((tx as { notes?: unknown }).notes)
-                    : undefined,
-                })),
-              }
-            : undefined,
-          booking_title: String(
-            (p as { booking_title?: unknown }).booking_title ?? ""
-          ),
-          booking_customer: String(
-            (p as { booking_customer?: unknown }).booking_customer ?? ""
-          ),
-          order_number: String(
-            (p as { order_number?: unknown }).order_number ?? ""
-          ),
-          order_customer: String(
-            (p as { order_customer?: unknown }).order_customer ?? ""
-          ),
-          created_at: String((p as { created_at?: unknown }).created_at ?? ""),
-          // Legacy fields for backward compatibility
-          bookingId: String((p as { booking_id?: unknown }).booking_id ?? ""),
-          customerName: String(
-            (p as { booking_customer?: unknown }).booking_customer ??
-              (p as { order_customer?: unknown }).order_customer ??
-              ""
-          ),
-          customerEmail: String(
-            (p as { customer_email?: unknown }).customer_email ??
-              (p as { booking_email?: unknown }).booking_email ??
-              ""
-          ),
-          eventTitle: String(
-            (p as { booking_title?: unknown }).booking_title ?? ""
-          ),
-          paymentMethod: String((p as { method?: unknown }).method ?? "cash"),
-          transactionId: String(
-            (p as { transaction_id?: unknown }).transaction_id ??
-              (p as { paystack_reference?: unknown }).paystack_reference ??
-              ""
-          ),
-          paymentDate: String((p as { created_at?: unknown }).created_at ?? ""),
-          dueDate: "",
-          notes: String((p as { notes?: unknown }).notes ?? ""),
-          receiptNumber: "",
-          processedBy: "",
-        }));
-        setPayments(mapped);
-      }
+      refreshPayments();
     } catch (error) {
       console.error("Failed to add partial payment", error);
       toast.error("Failed to add partial payment");
@@ -464,83 +366,7 @@ export default function PaymentsPage() {
       toast.success("Payment status updated successfully");
 
       // Reload payments to get updated data
-      const res = await apiClient.getPayments();
-      const payload = res.data as { payments?: Array<Record<string, unknown>> };
-      if (payload.payments) {
-        const mapped: Payment[] = payload.payments.map((p) => ({
-          id: String(p.id ?? ""),
-          booking_id: String((p as { booking_id?: unknown }).booking_id ?? ""),
-          order_id: String((p as { order_id?: unknown }).order_id ?? ""),
-          amount: Number((p as { amount?: unknown }).amount ?? 0),
-          currency: String((p as { currency?: unknown }).currency ?? "GHS"),
-          method: String(
-            (p as { method?: unknown }).method ?? "cash"
-          ) as Payment["method"],
-          status: String(
-            (p as { status?: unknown }).status ?? "pending"
-          ) as Payment["status"],
-          provider: String(
-            (p as { provider?: unknown }).provider ?? "manual"
-          ) as Payment["provider"],
-          payment_history: (p as { payment_history?: unknown }).payment_history
-            ? {
-                transactions: (
-                  (p as { payment_history?: { transactions?: unknown[] } })
-                    .payment_history?.transactions || []
-                ).map((tx: unknown) => ({
-                  amount: Number((tx as { amount?: unknown }).amount || 0), // Ensure transaction amounts are numbers
-                  method: String((tx as { method?: unknown }).method || "cash"),
-                  timestamp: String(
-                    (tx as { timestamp?: unknown }).timestamp || ""
-                  ),
-                  notes: (tx as { notes?: unknown }).notes
-                    ? String((tx as { notes?: unknown }).notes)
-                    : undefined,
-                })),
-              }
-            : undefined,
-          booking_title: String(
-            (p as { booking_title?: unknown }).booking_title ?? ""
-          ),
-          booking_customer: String(
-            (p as { booking_customer?: unknown }).booking_customer ?? ""
-          ),
-          order_number: String(
-            (p as { order_number?: unknown }).order_number ?? ""
-          ),
-          order_customer: String(
-            (p as { order_customer?: unknown }).order_customer ?? ""
-          ),
-          created_at: String((p as { created_at?: unknown }).created_at ?? ""),
-          // Legacy fields for backward compatibility
-          bookingId: String((p as { booking_id?: unknown }).booking_id ?? ""),
-          customerName: String(
-            (p as { booking_customer?: unknown }).booking_customer ??
-              (p as { order_customer?: unknown }).order_customer ??
-              ""
-          ),
-          customerEmail: String(
-            (p as { customer_email?: unknown }).customer_email ??
-              (p as { booking_email?: unknown }).booking_email ??
-              ""
-          ),
-          eventTitle: String(
-            (p as { booking_title?: unknown }).booking_title ?? ""
-          ),
-          paymentMethod: String((p as { method?: unknown }).method ?? "cash"),
-          transactionId: String(
-            (p as { transaction_id?: unknown }).transaction_id ??
-              (p as { paystack_reference?: unknown }).paystack_reference ??
-              ""
-          ),
-          paymentDate: String((p as { created_at?: unknown }).created_at ?? ""),
-          dueDate: "",
-          notes: String((p as { notes?: unknown }).notes ?? ""),
-          receiptNumber: "",
-          processedBy: "",
-        }));
-        setPayments(mapped);
-      }
+      refreshPayments();
     } catch (error) {
       console.error("Failed to update payment status", error);
       toast.error("Failed to update payment status");

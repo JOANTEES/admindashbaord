@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { AppSidebar } from "@/components/app-sidebar";
 import { SiteHeader } from "@/components/site-header";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -66,10 +66,26 @@ import {
   AddAreaResponse,
 } from "@/lib/api";
 import { toast } from "sonner";
+import { useDeliveryZonesQuery, useInvalidateQueries } from "@/hooks/use-app-queries";
 
 export default function DeliveryZonesPage() {
-  const [zones, setZones] = useState<DeliveryZone[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const invalidate = useInvalidateQueries();
+  const { data: rawZones = [], isPending } = useDeliveryZonesQuery();
+  const zones = useMemo(() => {
+    const list = rawZones as DeliveryZone[];
+    return list.map((zone) => ({
+      ...zone,
+      coverageAreas: Array.isArray(zone.coverageAreas)
+        ? zone.coverageAreas
+        : typeof (zone as { coverage_areas?: unknown }).coverage_areas === "string"
+        ? String((zone as { coverage_areas?: string }).coverage_areas || "")
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : zone.coverageAreas || [],
+    }));
+  }, [rawZones]);
+  const isLoading = isPending && zones.length === 0;
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingZone, setEditingZone] = useState<DeliveryZone | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
@@ -99,9 +115,10 @@ export default function DeliveryZonesPage() {
   });
 
   useEffect(() => {
-    fetchZones();
     fetchGhanaRegions();
   }, []);
+
+  const refreshZones = () => void invalidate.deliveryZones();
 
   const fetchGhanaRegions = async () => {
     try {
@@ -186,7 +203,7 @@ export default function DeliveryZonesPage() {
             toast.success("Area added successfully");
 
             // Refresh the zones list to show updated coverageAreas
-            fetchZones();
+            refreshZones();
           }
         } catch (error) {
           console.error("Error adding area:", error);
@@ -236,59 +253,11 @@ export default function DeliveryZonesPage() {
         toast.success("Area removed successfully");
 
         // Refresh the zones list to show updated coverageAreas
-        fetchZones();
+        refreshZones();
       } catch (error) {
         console.error("Error removing area:", error);
         toast.error("Failed to remove area");
       }
-    }
-  };
-
-  const fetchZones = async () => {
-    try {
-      setIsLoading(true);
-      // Try the regular delivery zones endpoint first (public)
-      const response = await apiClient.getDeliveryZones();
-
-      const data = response.data as DeliveryZonesResponse;
-      if (data && data.zones) {
-        // Process zones to ensure coverageAreas is populated from structuredAreas
-        const processedZones = data.zones.map((zone) => {
-          if (zone.structuredAreas && zone.structuredAreas.length > 0) {
-            // If structuredAreas exist but coverageAreas is empty, populate it
-            if (!zone.coverageAreas || zone.coverageAreas.length === 0) {
-              // Try different possible property names for area name
-              zone.coverageAreas = zone.structuredAreas.map((area) => {
-                const areaObj = area as unknown as Record<string, unknown>;
-                return (
-                  (areaObj.area_name as string) ||
-                  (areaObj.areaName as string) ||
-                  (areaObj.name as string) ||
-                  (areaObj.area as string) ||
-                  "Unknown Area"
-                );
-              });
-            }
-          }
-          return zone;
-        });
-        setZones(processedZones);
-      } else if (response.data && Array.isArray(response.data)) {
-        // Handle case where response is directly an array
-        setZones(response.data as DeliveryZone[]);
-      } else {
-        console.log("No zones found in response, setting empty array");
-        setZones([]);
-      }
-    } catch (error) {
-      console.error("Error fetching delivery zones:", error);
-      console.error("Full error:", error);
-      toast.error(
-        "Failed to load delivery zones - check if backend is running"
-      );
-      setZones([]);
-    } finally {
-      setIsLoading(false);
     }
   };
 
@@ -328,7 +297,7 @@ export default function DeliveryZonesPage() {
 
         if (response.data) {
           toast.success("Delivery zone updated successfully");
-          fetchZones();
+          refreshZones();
           resetForm();
         }
       } else {
@@ -383,7 +352,7 @@ export default function DeliveryZonesPage() {
 
           // Add a small delay to ensure backend processes all areas
           setTimeout(() => {
-            fetchZones();
+            refreshZones();
           }, 1000);
           resetForm();
         } else {
@@ -391,7 +360,7 @@ export default function DeliveryZonesPage() {
           toast.error(
             "Zone created but could not add areas - please refresh and try again"
           );
-          fetchZones();
+          refreshZones();
           resetForm();
         }
       }
@@ -466,7 +435,7 @@ export default function DeliveryZonesPage() {
       }
       if (response.data) {
         toast.success("Delivery zone deleted successfully");
-        fetchZones();
+        refreshZones();
       }
     } catch (error) {
       console.error("Error deleting delivery zone:", error);
@@ -497,7 +466,7 @@ export default function DeliveryZonesPage() {
             !currentStatus ? "activated" : "deactivated"
           } successfully`
         );
-        fetchZones();
+        refreshZones();
       }
     } catch (error) {
       console.error("Error updating delivery zone status:", error);

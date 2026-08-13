@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useMemo } from "react";
 import { AppSidebar } from "@/components/app-sidebar";
 import { SiteHeader } from "@/components/site-header";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -48,6 +48,7 @@ import {
 import { ProtectedRoute } from "@/components/protected-route";
 import { toast } from "sonner";
 import { apiClient } from "@/lib/api";
+import { useOrdersQuery, useInvalidateQueries } from "@/hooks/use-app-queries";
 
 interface Order {
   id: string;
@@ -100,22 +101,130 @@ interface OrderSummary {
   averageOrderValue: number;
 }
 
+
+function mapRawOrders(raw: Record<string, unknown>[]): Order[] {
+  return raw.map((o) => {
+    const totals =
+      (o as { totals?: Record<string, unknown> }).totals || {};
+    const orderNumber = String(
+      (o as { orderNumber?: unknown }).orderNumber ??
+        (o as { order_number?: unknown }).order_number ??
+        ""
+    );
+    const customerEmail = String(
+      (o as { customerEmail?: unknown }).customerEmail ??
+        (o as { customer_email?: unknown }).customer_email ??
+        ""
+    );
+    const customerName = String(
+      (o as { customer_name?: unknown }).customer_name ?? customerEmail
+    );
+    return {
+      id: String(o.id ?? ""),
+      orderNumber,
+      customerName,
+      customerEmail,
+      customerPhone: String(
+        (o as { customer_phone?: unknown }).customer_phone ?? ""
+      ),
+      items: [],
+      itemsCount: Number((o as { itemsCount?: unknown }).itemsCount ?? 0),
+      deliveryMethod: String(
+        (o as { deliveryMethod?: unknown }).deliveryMethod ??
+          (o as { delivery_method?: unknown }).delivery_method ??
+          "delivery"
+      ) as "pickup" | "delivery",
+      deliveryZoneId: String(
+        (o as { delivery_zone_id?: unknown }).delivery_zone_id ?? ""
+      ),
+      deliveryZoneName: String(
+        (o as { deliveryZoneName?: unknown }).deliveryZoneName ??
+          (o as { delivery_zone_name?: unknown }).delivery_zone_name ??
+          ""
+      ),
+      pickupLocationName: String(
+        (o as { pickupLocationName?: unknown }).pickupLocationName ?? ""
+      ),
+      deliveryAddress: String(
+        (o as { deliveryAddress?: unknown }).deliveryAddress ??
+          (o as { delivery_address?: unknown }).delivery_address ??
+          ""
+      ),
+      subtotal: Number(
+        (totals as { subtotal?: unknown }).subtotal ??
+          (o as { subtotal?: unknown }).subtotal ??
+          0
+      ),
+      tax: Number(
+        (totals as { taxAmount?: unknown }).taxAmount ??
+          (o as { tax_amount?: unknown }).tax_amount ??
+          0
+      ),
+      shipping: Number(
+        (totals as { shippingFee?: unknown }).shippingFee ??
+          (o as { shipping_amount?: unknown }).shipping_amount ??
+          0
+      ),
+      total: Number(
+        (totals as { totalAmount?: unknown }).totalAmount ??
+          (o as { total_amount?: unknown }).total_amount ??
+          (o as { total?: unknown }).total ??
+          0
+      ),
+      status: String(
+        (o as { status?: unknown }).status ?? "pending"
+      ) as Order["status"],
+      paymentStatus: String(
+        (o as { paymentStatus?: unknown }).paymentStatus ??
+          (o as { payment_status?: unknown }).payment_status ??
+          "pending"
+      ) as Order["paymentStatus"],
+      createdAt: String(
+        (o as { createdAt?: unknown }).createdAt ??
+          (o as { created_at?: unknown }).created_at ??
+          ""
+      ),
+      updatedAt: String(
+        (o as { updatedAt?: unknown }).updatedAt ??
+          (o as { updated_at?: unknown }).updated_at ??
+          ""
+      ),
+    };
+  });
+}
+
 export default function OrdersPage() {
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const invalidate = useInvalidateQueries();
+  const { data: rawOrders = [], isPending, isFetching, refetch } = useOrdersQuery();
+  const orders = useMemo(
+    () => mapRawOrders(rawOrders as Record<string, unknown>[]),
+    [rawOrders]
+  );
+  const isLoading = isPending && orders.length === 0;
   const [searchTerm, setSearchTerm] = useState("");
   const [deliveryFilter, setDeliveryFilter] = useState("all");
   const [sortBy, setSortBy] = useState<
     "date" | "customer" | "total" | "status"
   >("date");
   const [activeTab, setActiveTab] = useState("pending");
-  const [summary, setSummary] = useState<OrderSummary>({
-    totalOrders: 0,
-    pendingOrders: 0,
-    completedOrders: 0,
-    totalRevenue: 0,
-    averageOrderValue: 0,
-  });
+  const summary = useMemo<OrderSummary>(() => {
+    const totalOrders = orders.length;
+    const pendingOrders = orders.filter((order) =>
+      ["pending", "processing"].includes(order.status)
+    ).length;
+    const completedOrders = orders.filter((order) =>
+      ["completed", "delivered"].includes(order.status)
+    ).length;
+    const totalRevenue = orders.reduce((sum, order) => sum + order.total, 0);
+    const averageOrderValue = totalOrders > 0 ? totalRevenue / totalOrders : 0;
+    return {
+      totalOrders,
+      pendingOrders,
+      completedOrders,
+      totalRevenue,
+      averageOrderValue,
+    };
+  }, [orders]);
 
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -149,153 +258,7 @@ export default function OrdersPage() {
     }
   };
 
-  const fetchOrders = useCallback(async () => {
-    try {
-      setIsLoading(true);
-      const response = await apiClient.getOrders({ page: 1, limit: 20 });
-      if ((response as unknown as { error?: string }).error) {
-        throw new Error((response as unknown as { error?: string }).error);
-      }
-      const payload = response.data as {
-        orders?: Array<Record<string, unknown>>;
-      };
-
-      if (payload.orders) {
-        const mapped: Order[] = payload.orders.map((o) => {
-          const totals =
-            (
-              o as {
-                totals?: {
-                  subtotal?: unknown;
-                  taxAmount?: unknown;
-                  shippingFee?: unknown;
-                  totalAmount?: unknown;
-                };
-              }
-            ).totals || {};
-
-          const orderNumber = String(
-            (o as { orderNumber?: unknown }).orderNumber ??
-              (o as { order_number?: unknown }).order_number ??
-              ""
-          );
-
-          const customerEmail = String(
-            (o as { customerEmail?: unknown }).customerEmail ??
-              (o as { customer_email?: unknown }).customer_email ??
-              ""
-          );
-
-          const customerName = String(
-            (o as { customer_name?: unknown }).customer_name ?? customerEmail
-          );
-
-          return {
-            id: String(o.id ?? ""),
-            orderNumber,
-            customerName,
-            customerEmail,
-            customerPhone: String(
-              (o as { customer_phone?: unknown }).customer_phone ?? ""
-            ),
-            items: [],
-            itemsCount: Number((o as { itemsCount?: unknown }).itemsCount ?? 0),
-            deliveryMethod: String(
-              (o as { deliveryMethod?: unknown }).deliveryMethod ??
-                (o as { delivery_method?: unknown }).delivery_method ??
-                "delivery"
-            ) as "pickup" | "delivery",
-            deliveryZoneId: String(
-              (o as { delivery_zone_id?: unknown }).delivery_zone_id ?? ""
-            ),
-            deliveryZoneName: String(
-              (o as { deliveryZoneName?: unknown }).deliveryZoneName ??
-                (o as { delivery_zone_name?: unknown }).delivery_zone_name ??
-                ""
-            ),
-            pickupLocationName: String(
-              (o as { pickupLocationName?: unknown }).pickupLocationName ?? ""
-            ),
-            deliveryAddress: String(
-              (o as { delivery_address?: unknown }).delivery_address ?? ""
-            ),
-            subtotal: Number(
-              (totals as { subtotal?: unknown }).subtotal ??
-                (o as { subtotal_amount?: unknown }).subtotal_amount ??
-                0
-            ),
-            tax: Number(
-              (totals as { taxAmount?: unknown }).taxAmount ??
-                (o as { tax_amount?: unknown }).tax_amount ??
-                0
-            ),
-            shipping: Number(
-              (totals as { shippingFee?: unknown }).shippingFee ??
-                (o as { shipping_amount?: unknown }).shipping_amount ??
-                0
-            ),
-            total: Number(
-              (totals as { totalAmount?: unknown }).totalAmount ??
-                (o as { total_amount?: unknown }).total_amount ??
-                (o as { total?: unknown }).total ??
-                0
-            ),
-            status: String(
-              (o as { status?: unknown }).status ?? "pending"
-            ) as Order["status"],
-            paymentStatus: String(
-              (o as { paymentStatus?: unknown }).paymentStatus ??
-                (o as { payment_status?: unknown }).payment_status ??
-                "pending"
-            ) as Order["paymentStatus"],
-            createdAt: String(
-              (o as { createdAt?: unknown }).createdAt ??
-                (o as { created_at?: unknown }).created_at ??
-                ""
-            ),
-            updatedAt: String(
-              (o as { updatedAt?: unknown }).updatedAt ??
-                (o as { updated_at?: unknown }).updated_at ??
-                ""
-            ),
-          };
-        });
-        setOrders(mapped);
-        calculateSummary(mapped);
-      } else {
-        setOrders([]);
-      }
-    } catch (error) {
-      console.error("Error fetching orders:", error);
-      toast.error("Failed to load orders");
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchOrders();
-  }, [fetchOrders]);
-
-  const calculateSummary = (orders: Order[]) => {
-    const totalOrders = orders.length;
-    const pendingOrders = orders.filter((order) =>
-      ["pending", "processing"].includes(order.status)
-    ).length;
-    const completedOrders = orders.filter((order) =>
-      ["completed", "delivered"].includes(order.status)
-    ).length;
-    const totalRevenue = orders.reduce((sum, order) => sum + order.total, 0);
-    const averageOrderValue = totalOrders > 0 ? totalRevenue / totalOrders : 0;
-
-    setSummary({
-      totalOrders,
-      pendingOrders,
-      completedOrders,
-      totalRevenue,
-      averageOrderValue,
-    });
-  };
+  const refreshOrders = () => void invalidate.orders();
 
   const handleOrderStatusUpdate = async (
     orderId: string,
@@ -313,17 +276,7 @@ export default function OrdersPage() {
         throw new Error(message);
       }
 
-      setOrders(
-        orders.map((order) =>
-          order.id === orderId
-            ? {
-                ...order,
-                status: newStatus,
-                updatedAt: new Date().toISOString(),
-              }
-            : order
-        )
-      );
+      refreshOrders();
       toast.success(`Order status updated to ${newStatus}`);
     } catch (error) {
       console.error("Failed to update order status:", error);
@@ -607,7 +560,7 @@ export default function OrdersPage() {
                         Track and manage customer orders
                       </p>
                     </div>
-                    <Button onClick={fetchOrders} variant="outline">
+                    <Button onClick={() => void refetch()} variant="outline" disabled={isFetching}>
                       <IconRefresh className="h-4 w-4 mr-2" />
                       Refresh
                     </Button>

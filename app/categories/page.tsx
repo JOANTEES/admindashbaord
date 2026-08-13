@@ -1,12 +1,12 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useMemo } from "react";
 import { AppSidebar } from "@/components/app-sidebar";
 import { SiteHeader } from "@/components/site-header";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
 import { IconPlus, IconLoader } from "@tabler/icons-react";
-import { apiClient, Category, CategoriesResponse } from "@/lib/api";
+import { apiClient, Category } from "@/lib/api";
 import { toast } from "sonner";
 import { ProtectedRoute } from "@/components/protected-route";
 import {
@@ -17,6 +17,11 @@ import {
   CategoryGrid,
   EmptyState,
 } from "@/components/categories";
+import {
+  useCategoriesTreeQuery,
+  useCategoriesFlatQuery,
+  useInvalidateQueries,
+} from "@/hooks/use-app-queries";
 
 interface CategoryFormData {
   name: string;
@@ -25,10 +30,39 @@ interface CategoryFormData {
   sortOrder: number;
 }
 
+function flattenCategories(categories: Category[]): Category[] {
+  const flattened: Category[] = [];
+
+  const flatten = (cats: Category[]) => {
+    cats.forEach((cat) => {
+      flattened.push(cat);
+      if (cat.children && cat.children.length > 0) {
+        flatten(cat.children);
+      }
+    });
+  };
+
+  flatten(categories);
+  return flattened;
+}
+
 export default function CategoriesPage() {
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [flatCategories, setFlatCategories] = useState<Category[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const invalidate = useInvalidateQueries();
+  const { data: treeCategories = [], isPending: treePending } =
+    useCategoriesTreeQuery();
+  const { data: flatFromApi = [], isPending: flatPending } =
+    useCategoriesFlatQuery();
+  const categories = useMemo(
+    () =>
+      treeCategories.length > 0 && treeCategories.some((c) => c.children)
+        ? flattenCategories(treeCategories)
+        : treeCategories,
+    [treeCategories]
+  );
+  const flatCategories =
+    flatFromApi.length > 0 ? flatFromApi : categories;
+  const isLoading =
+    (treePending || flatPending) && categories.length === 0;
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
@@ -44,73 +78,7 @@ export default function CategoriesPage() {
     null
   );
 
-  // Helper function to flatten tree structure
-  const flattenCategories = (categories: Category[]): Category[] => {
-    const flattened: Category[] = [];
-
-    const flatten = (cats: Category[]) => {
-      cats.forEach((cat) => {
-        flattened.push(cat);
-        if (cat.children && cat.children.length > 0) {
-          flatten(cat.children);
-        }
-      });
-    };
-
-    flatten(categories);
-    return flattened;
-  };
-
-  const fetchCategories = useCallback(async () => {
-    try {
-      setIsLoading(true);
-      const [treeResponse, flatResponse] = await Promise.all([
-        apiClient.getCategories(),
-        apiClient.getCategoriesFlat(),
-      ]);
-
-      // Handle tree response (nested structure)
-      if (
-        treeResponse.data &&
-        (treeResponse.data as CategoriesResponse).categories
-      ) {
-        const categoriesData = (treeResponse.data as CategoriesResponse)
-          .categories;
-        // Flatten the tree to get all categories
-        const allCategories = flattenCategories(categoriesData);
-
-        setCategories(allCategories);
-      } else if (treeResponse.data && Array.isArray(treeResponse.data)) {
-        console.log("Loaded categories (array):", treeResponse.data);
-        setCategories(treeResponse.data);
-      } else {
-        setCategories([]);
-      }
-
-      // Handle flat response
-      if (
-        flatResponse.data &&
-        (flatResponse.data as CategoriesResponse).categories
-      ) {
-        setFlatCategories((flatResponse.data as CategoriesResponse).categories);
-      } else if (flatResponse.data && Array.isArray(flatResponse.data)) {
-        setFlatCategories(flatResponse.data);
-      } else {
-        setFlatCategories([]);
-      }
-    } catch (error) {
-      console.error("Error fetching categories:", error);
-      toast.error("Failed to load categories");
-      setCategories([]);
-      setFlatCategories([]);
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchCategories();
-  }, [fetchCategories]);
+  const refreshCategories = () => void invalidate.categories();
 
   const handleAddCategory = async (formData: CategoryFormData) => {
     try {
@@ -138,7 +106,7 @@ export default function CategoriesPage() {
       if (response.data) {
         toast.success("Category created successfully");
         setIsAddDialogOpen(false);
-        fetchCategories(); // Refresh the list
+        refreshCategories();
       }
     } catch (error) {
       console.error("Error creating category:", error);
@@ -162,7 +130,7 @@ export default function CategoriesPage() {
         throw new Error(message);
       }
       toast.success("Category deleted successfully");
-      fetchCategories(); // Refresh the list
+      refreshCategories();
     } catch (error) {
       console.error("Error deleting category:", error);
       toast.error("Failed to delete category");
@@ -201,7 +169,7 @@ export default function CategoriesPage() {
       toast.success("Category updated successfully");
       setIsEditDialogOpen(false);
       setEditingCategory(null);
-      fetchCategories();
+      refreshCategories();
     } catch (error) {
       console.error("Error updating category:", error);
       toast.error("Failed to update category");

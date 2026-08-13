@@ -61,10 +61,13 @@ import {
   PickupLocationsResponse,
 } from "@/lib/api";
 import { toast } from "sonner";
+import { usePickupLocationsQuery, useInvalidateQueries } from "@/hooks/use-app-queries";
 
 export default function PickupLocationsPage() {
-  const [locations, setLocations] = useState<PickupLocation[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const invalidate = useInvalidateQueries();
+  const { data: rawLocations = [], isPending } = usePickupLocationsQuery();
+  const locations = rawLocations as PickupLocation[];
+  const isLoading = isPending && locations.length === 0;
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingLocation, setEditingLocation] = useState<PickupLocation | null>(
     null
@@ -101,9 +104,10 @@ export default function PickupLocationsPage() {
   });
 
   useEffect(() => {
-    fetchLocations();
     fetchGhanaRegions();
   }, []);
+
+  const refreshLocations = () => void invalidate.pickupLocations();
 
   const fetchGhanaRegions = async () => {
     try {
@@ -137,25 +141,6 @@ export default function PickupLocationsPage() {
       fetchGhanaCities(regionIdNum);
     } else {
       setCities([]);
-    }
-  };
-
-  const fetchLocations = async () => {
-    try {
-      setIsLoading(true);
-      const response = await apiClient.getPickupLocations();
-      const data = response.data as PickupLocationsResponse;
-      if (data && data.locations) {
-        setLocations(data.locations);
-      } else {
-        setLocations([]);
-      }
-    } catch (error) {
-      console.error("Error fetching pickup locations:", error);
-      toast.error("Failed to load pickup locations");
-      setLocations([]);
-    } finally {
-      setIsLoading(false);
     }
   };
 
@@ -209,7 +194,7 @@ export default function PickupLocationsPage() {
 
         if (response.data) {
           toast.success("Pickup location updated successfully");
-          fetchLocations();
+          refreshLocations();
           resetForm();
         }
       } else {
@@ -240,7 +225,7 @@ export default function PickupLocationsPage() {
 
         if (response.data) {
           toast.success("Pickup location created successfully");
-          fetchLocations();
+          refreshLocations();
           resetForm();
         }
       }
@@ -297,7 +282,7 @@ export default function PickupLocationsPage() {
         throw new Error(message);
       }
       toast.success("Pickup location deleted successfully");
-      fetchLocations();
+      refreshLocations();
     } catch (error) {
       console.error("Error deleting pickup location:", error);
       toast.error("Failed to delete pickup location");
