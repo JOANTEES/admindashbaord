@@ -94,12 +94,16 @@ class ApiClient {
   ): Promise<{ data: T; error?: string; errorCode?: string }> {
     try {
       const token = this.getToken();
+      const method = options.method || "GET";
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
-        "Cache-Control": "no-cache",
-        Pragma: "no-cache",
         ...options.headers,
       };
+
+      if (method !== "GET") {
+        headers["Cache-Control"] = "no-cache";
+        headers["Pragma"] = "no-cache";
+      }
 
       if (token) {
         headers["Authorization"] = `Bearer ${token}`;

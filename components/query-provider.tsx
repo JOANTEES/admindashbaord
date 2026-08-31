@@ -13,13 +13,13 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
       new QueryClient({
         defaultOptions: {
           queries: {
-            staleTime: 60 * 1000,
-            gcTime: 15 * 60 * 1000,
-            refetchOnWindowFocus: true,
+            staleTime: 90 * 1000,
+            gcTime: 20 * 60 * 1000,
+            refetchOnWindowFocus: false,
             refetchOnReconnect: true,
+            refetchOnMount: true,
             retry: 1,
             networkMode: "online",
-            // Instant UI on revisit / filter changes
             placeholderData: keepPreviousData,
           },
           mutations: {

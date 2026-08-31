@@ -10,6 +10,7 @@ import {
   fetchOrdersList,
   fetchPaymentsList,
   fetchPickupLocationsList,
+  fetchProductDetail,
   fetchProductsList,
   fetchUsersList,
   fetchAppSettings,
@@ -23,7 +24,16 @@ export function useProductsQuery() {
     queryKey: queryKeys.products.list(),
     queryFn: fetchProductsList,
     staleTime: 60_000,
-    refetchInterval: 60_000,
+    placeholderData: keepPrevious,
+  });
+}
+
+export function useProductQuery(id: string) {
+  return useQuery({
+    queryKey: queryKeys.products.detail(id),
+    queryFn: () => fetchProductDetail(id),
+    enabled: Boolean(id),
+    staleTime: 60_000,
     placeholderData: keepPrevious,
   });
 }
@@ -60,7 +70,6 @@ export function useBookingsQuery() {
     queryKey: queryKeys.bookings.list(),
     queryFn: fetchBookingsList,
     staleTime: 30_000,
-    refetchInterval: 45_000,
     placeholderData: keepPrevious,
   });
 }
@@ -70,7 +79,6 @@ export function useOrdersQuery() {
     queryKey: queryKeys.orders.list(),
     queryFn: fetchOrdersList,
     staleTime: 20_000,
-    refetchInterval: 30_000,
     placeholderData: keepPrevious,
   });
 }
@@ -80,7 +88,6 @@ export function useUsersQuery() {
     queryKey: queryKeys.users.list(),
     queryFn: fetchUsersList,
     staleTime: 45_000,
-    refetchInterval: 60_000,
     placeholderData: keepPrevious,
   });
 }
@@ -90,7 +97,6 @@ export function usePaymentsQuery() {
     queryKey: queryKeys.payments.list(),
     queryFn: fetchPaymentsList,
     staleTime: 30_000,
-    refetchInterval: 45_000,
     placeholderData: keepPrevious,
   });
 }

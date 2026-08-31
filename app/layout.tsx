@@ -4,6 +4,7 @@ import "./globals.css";
 import { AuthProvider } from "@/contexts/auth-context";
 import { ThemeProvider } from "@/contexts/theme-context";
 import { QueryProvider } from "@/components/query-provider";
+import { AppPrefetch } from "@/components/app-prefetch";
 import { Toaster } from "sonner";
 
 const geistSans = Geist({
@@ -34,6 +35,7 @@ export default function RootLayout({
         <ThemeProvider>
           <AuthProvider>
             <QueryProvider>
+              <AppPrefetch />
               {children}
               <Toaster position="top-right" />
             </QueryProvider>

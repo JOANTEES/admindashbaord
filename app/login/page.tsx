@@ -20,7 +20,9 @@ import {
   IconEyeOff,
 } from "@tabler/icons-react";
 import { toast } from "sonner";
+import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/auth-context";
+import { prefetchCommonAppData } from "@/lib/queries";
 import { ThemeToggle } from "@/components/theme-toggle";
 import Image from "next/image";
 
@@ -30,6 +32,7 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const router = useRouter();
+  const queryClient = useQueryClient();
   const {
     login,
     isAuthenticated,
@@ -50,6 +53,7 @@ export default function LoginPage() {
     const result = await login(email, password);
 
     if (result.success) {
+      prefetchCommonAppData(queryClient);
       toast.success("Login successful! Redirecting to dashboard...");
       router.push("/dashboard");
     } else {

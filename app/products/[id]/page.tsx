@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AppSidebar } from "@/components/app-sidebar";
 import { SiteHeader } from "@/components/site-header";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -24,7 +25,9 @@ import {
   IconShoppingCart,
   IconLoader,
 } from "@tabler/icons-react";
-import { apiClient, Product } from "@/lib/api";
+import { apiClient } from "@/lib/api";
+import { queryKeys } from "@/lib/queries";
+import { useProductQuery } from "@/hooks/use-app-queries";
 import { toast } from "sonner";
 import { ProtectedRoute } from "@/components/protected-route";
 import Image from "next/image";
@@ -33,35 +36,26 @@ import Link from "next/link";
 export default function ProductDetailPage() {
   const params = useParams();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const productId = params.id as string;
 
-  const [product, setProduct] = useState<Product | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const { data: product, isPending } = useProductQuery(productId);
+  const isLoading = isPending && !product;
   const [isDeleting, setIsDeleting] = useState(false);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
 
-  useEffect(() => {
-    const fetchProduct = async () => {
-      try {
-        setIsLoading(true);
-        const response = await apiClient.getProductById(productId);
-
-        if (response.data) {
-          const data = response.data as { product: Product };
-          setProduct(data.product);
-        }
-      } catch (error) {
-        console.error("Error fetching product:", error);
-        toast.error("Failed to load product");
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    if (productId) {
-      fetchProduct();
-    }
-  }, [productId]);
+  const deleteMutation = useMutation({
+    mutationFn: (id: string | number) => apiClient.deleteProduct(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.products.all });
+      toast.success("Product deleted successfully");
+      router.push("/clothes");
+    },
+    onError: () => {
+      toast.error("Failed to delete product");
+    },
+    onSettled: () => setIsDeleting(false),
+  });
 
   const handleDelete = async () => {
     if (!product) return;
@@ -72,17 +66,8 @@ export default function ProductDetailPage() {
 
     if (!confirmed) return;
 
-    try {
-      setIsDeleting(true);
-      await apiClient.deleteProduct(product.id);
-      toast.success("Product deleted successfully");
-      router.push("/clothes");
-    } catch (error) {
-      console.error("Error deleting product:", error);
-      toast.error("Failed to delete product");
-    } finally {
-      setIsDeleting(false);
-    }
+    setIsDeleting(true);
+    deleteMutation.mutate(product.id);
   };
 
   const getProductImages = () => {

@@ -1,3 +1,4 @@
+import type { QueryClient } from "@tanstack/react-query";
 import { apiClient, Brand, Category, Product, ProductsResponse } from "@/lib/api";
 import {
   dashboardKeys,
@@ -68,6 +69,14 @@ export type ProductsListData = {
   products: Product[];
   inventorySummary: ProductsResponse["inventorySummary"] | null;
 };
+
+export async function fetchProductDetail(id: string): Promise<Product> {
+  const data = assertOk(await apiClient.getProductById(id)) as {
+    product?: Product;
+  };
+  if (data.product) return data.product;
+  return data as unknown as Product;
+}
 
 export async function fetchProductsList(): Promise<ProductsListData> {
   const data = assertOk(await apiClient.getProducts()) as ProductsResponse & {
@@ -157,6 +166,27 @@ export async function fetchPickupLocationsList() {
 
 export async function fetchAppSettings() {
   return assertOk(await apiClient.getAppSettings());
+}
+
+/** Warm cache after login / on app load for the most visited routes */
+export function prefetchCommonAppData(queryClient: QueryClient) {
+  const prefetch = <T,>(
+    queryKey: readonly unknown[],
+    queryFn: () => Promise<T>,
+    staleTime = 60_000
+  ) =>
+    queryClient.prefetchQuery({
+      queryKey,
+      queryFn,
+      staleTime,
+    });
+
+  void prefetch(dashboardKeys.stats(), fetchDashboardStats, 60_000);
+  void prefetch(dashboardKeys.admins(), fetchAdmins, 60_000);
+  void prefetch(queryKeys.products.list(), fetchProductsList, 60_000);
+  void prefetch(queryKeys.brands.list(), fetchBrandsList, 120_000);
+  void prefetch(queryKeys.categories.flat(), fetchCategoriesFlat, 120_000);
+  void prefetch(queryKeys.orders.list(), fetchOrdersList, 20_000);
 }
 
 /** Prefetch map used by sidebar hover for instant navigation */
