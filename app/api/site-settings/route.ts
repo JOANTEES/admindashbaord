@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { updateThemeFile, generateHTMLPage } from '@/lib/theme-generator'
 
+export const dynamic = 'force-dynamic'
+
 // This is an example API endpoint for saving site settings
 // You'll need to implement your own database/storage solution
 

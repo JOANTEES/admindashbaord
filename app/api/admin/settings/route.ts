@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
+export const dynamic = "force-dynamic";
+
 // Default app settings - in production, store these in a database
 const defaultSettings = {
   id: 1,
