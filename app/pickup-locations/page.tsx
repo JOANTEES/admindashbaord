@@ -58,7 +58,6 @@ import {
   GhanaCity,
   GhanaRegionsResponse,
   GhanaCitiesResponse,
-  PickupLocationsResponse,
 } from "@/lib/api";
 import { toast } from "sonner";
 import { usePickupLocationsQuery, useInvalidateQueries } from "@/hooks/use-app-queries";

@@ -46,7 +46,6 @@ import {
 import {
   apiClient,
   Product,
-  Brand,
   Category,
 } from "@/lib/api";
 import {
@@ -68,7 +67,6 @@ export default function ClothesPage() {
   const {
     data: productsData,
     isPending: productsPending,
-    isFetching: productsFetching,
   } = useProductsQuery();
   const { data: brands = [] } = useBrandsQuery();
   const { data: categoriesFlat = [] } = useCategoriesFlatQuery();

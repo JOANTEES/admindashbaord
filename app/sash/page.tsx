@@ -44,7 +44,6 @@ import {
 import {
   apiClient,
   Product,
-  Brand,
   Category,
 } from "@/lib/api";
 import {

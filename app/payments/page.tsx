@@ -189,7 +189,7 @@ function mapPayments(raw: Array<Record<string, unknown>>): Payment[] {
 
 export default function PaymentsPage() {
   const invalidate = useInvalidateQueries();
-  const { data: rawPayments = [], isPending } = usePaymentsQuery();
+  const { data: rawPayments = [] } = usePaymentsQuery();
   const payments = useMemo(
     () => mapPayments(rawPayments as Array<Record<string, unknown>>),
     [rawPayments]

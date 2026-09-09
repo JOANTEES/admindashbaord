@@ -61,7 +61,6 @@ import {
   DeliveryZoneArea,
   GhanaRegionsResponse,
   GhanaCitiesResponse,
-  DeliveryZonesResponse,
   DeliveryZoneAreasResponse,
   AddAreaResponse,
 } from "@/lib/api";

@@ -68,7 +68,7 @@ interface Booking {
 
 export default function BookingsPage() {
   const invalidate = useInvalidateQueries();
-  const { data: rawBookings = [], isPending } = useBookingsQuery();
+  const { data: rawBookings = [] } = useBookingsQuery();
 
   const bookings = useMemo(() => {
     return (rawBookings as Array<Record<string, unknown>>).map((b) => ({
@@ -238,31 +238,6 @@ export default function BookingsPage() {
         };
       };
       if (payload.booking) {
-        const b = payload.booking;
-        const newBooking: Booking = {
-          id: String(b.id),
-          name: b.name,
-          email: b.email,
-          phone: b.phone || "",
-          eventTitle: b.event_title,
-          eventType: b.event_type || "",
-          date:
-            typeof b.date === "string"
-              ? b.date
-              : new Date(b.date).toISOString().split("T")[0],
-          time: b.time || "",
-          duration: b.duration ?? undefined,
-          location: b.location || "",
-          price: Number(b.price),
-          status: b.status as
-            | "confirmed"
-            | "pending"
-            | "cancelled"
-            | "completed",
-          paymentStatus: b.payment_status as "paid" | "pending" | "partial",
-          notes: b.notes || "",
-          createdAt: b.created_at,
-        };
         refreshBookings();
       }
       setFormData({

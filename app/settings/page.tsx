@@ -26,7 +26,7 @@ import {
 import { ProtectedRoute } from "@/components/protected-route";
 import { apiClient, AppSettings } from "@/lib/api";
 import { toast } from "sonner";
-import { useAppSettingsQuery, useInvalidateQueries } from "@/hooks/use-app-queries";
+import { useAppSettingsQuery } from "@/hooks/use-app-queries";
 
 const defaultSettings: AppSettings = {
   id: 1,
@@ -39,8 +39,7 @@ const defaultSettings: AppSettings = {
   updatedAt: new Date().toISOString(),
 };
 export default function SettingsPage() {
-  const invalidate = useInvalidateQueries();
-  const { data, isPending, isFetching, refetch } = useAppSettingsQuery();
+  const { data, isPending, refetch } = useAppSettingsQuery();
   const remoteSettings = (data as { settings?: AppSettings } | undefined)?.settings;
   const [settings, setSettings] = useState<AppSettings>(defaultSettings);
   const [originalSettings, setOriginalSettings] = useState<AppSettings | null>(null);
