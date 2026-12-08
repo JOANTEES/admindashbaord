@@ -120,7 +120,9 @@ class ApiClient {
       // Handle token expiration with automatic refresh
       if (!response.ok && response.status === 401 && !options.skipRefresh) {
         try {
-          const errorData = await response.json();
+          // clone(): the body may need reading again below if this isn't
+          // an expired token.
+          const errorData = await response.clone().json();
 
           // Check if it's a token expiration error
           if (errorData.errorCode === "TOKEN_EXPIRED") {
@@ -156,15 +158,18 @@ class ApiClient {
       }
 
       if (!response.ok) {
-        let errorData;
+        // Read the body once: it may be JSON or an HTML error page.
+        const body = await response.text();
+        let errorData: { message?: string; errorCode?: string } = {};
         try {
-          errorData = await response.json();
+          errorData = JSON.parse(body);
         } catch {
-          errorData = { message: await response.text() };
+          // Not JSON (e.g. a server error page); don't show raw HTML.
         }
         return {
           data: {} as T,
-          error: errorData.message || "Request failed",
+          error:
+            errorData.message || `Request failed (${response.status})`,
           errorCode: errorData.errorCode,
           status: response.status,
         };

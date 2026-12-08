@@ -234,6 +234,7 @@ export default function ReportsPage() {
       );
 
       console.log("[Reports] fetchOverallMetrics response", response);
+      if (response.error) throw new Error(response.error);
       if (response.data && !response.error) {
         const payload =
           (response.data as { data?: unknown }).data ?? response.data;
@@ -250,7 +251,7 @@ export default function ReportsPage() {
       }
     } catch (error) {
       console.error("Error fetching overall metrics:", error);
-      toast.error("Failed to fetch overall metrics");
+      toast.error(`Failed to fetch overall metrics: ${error instanceof Error ? error.message : "unknown error"}`);
     } finally {
       setLoading(false);
       console.log("[Reports] fetchOverallMetrics done");
@@ -275,6 +276,7 @@ export default function ReportsPage() {
       const response = await apiClient.get(`/reports/profit-margins?${params}`);
 
       console.log("[Reports] fetchProfitMargins response", response);
+      if (response.error) throw new Error(response.error);
       if (response.data && !response.error) {
         const payload =
           (response.data as { data?: unknown }).data ?? response.data;
@@ -284,7 +286,7 @@ export default function ReportsPage() {
       }
     } catch (error) {
       console.error("Error fetching profit margins:", error);
-      toast.error("Failed to fetch profit margins");
+      toast.error(`Failed to fetch profit margins: ${error instanceof Error ? error.message : "unknown error"}`);
     } finally {
       setLoading(false);
       console.log("[Reports] fetchProfitMargins done");
@@ -304,6 +306,7 @@ export default function ReportsPage() {
       const response = await apiClient.get(`/reports/sales-trends?${params}`);
 
       console.log("[Reports] fetchSalesTrends response", response);
+      if (response.error) throw new Error(response.error);
       if (response.data && !response.error) {
         const payload =
           (response.data as { data?: unknown }).data ?? response.data;
@@ -313,7 +316,7 @@ export default function ReportsPage() {
       }
     } catch (error) {
       console.error("Error fetching sales trends:", error);
-      toast.error("Failed to fetch sales trends");
+      toast.error(`Failed to fetch sales trends: ${error instanceof Error ? error.message : "unknown error"}`);
     } finally {
       setLoading(false);
       console.log("[Reports] fetchSalesTrends done");
@@ -327,6 +330,7 @@ export default function ReportsPage() {
       const response = await apiClient.get("/reports/inventory-status");
 
       console.log("[Reports] fetchInventoryStatus response", response);
+      if (response.error) throw new Error(response.error);
       if (response.data && !response.error) {
         const payload =
           (response.data as { data?: unknown }).data ?? response.data;
@@ -342,7 +346,7 @@ export default function ReportsPage() {
       }
     } catch (error) {
       console.error("Error fetching inventory status:", error);
-      toast.error("Failed to fetch inventory status");
+      toast.error(`Failed to fetch inventory status: ${error instanceof Error ? error.message : "unknown error"}`);
     } finally {
       setLoading(false);
       console.log("[Reports] fetchInventoryStatus done");
@@ -362,6 +366,7 @@ export default function ReportsPage() {
       );
 
       console.log("[Reports] fetchCustomerInsights response", response);
+      if (response.error) throw new Error(response.error);
       if (response.data && !response.error) {
         const payload =
           (response.data as { data?: unknown }).data ?? response.data;
@@ -375,7 +380,7 @@ export default function ReportsPage() {
       }
     } catch (error) {
       console.error("Error fetching customer insights:", error);
-      toast.error("Failed to fetch customer insights");
+      toast.error(`Failed to fetch customer insights: ${error instanceof Error ? error.message : "unknown error"}`);
     } finally {
       setLoading(false);
       console.log("[Reports] fetchCustomerInsights done");
@@ -383,6 +388,17 @@ export default function ReportsPage() {
   }, [dateRange]);
 
   const refreshAllData = useCallback(async () => {
+    // The backend ignores a lone start or end date and returns all-time
+    // figures, which looks like the filter did nothing.
+    const { startDate, endDate } = dateRange;
+    if (Boolean(startDate) !== Boolean(endDate)) {
+      toast.error("Choose both a start and an end date, or clear both.");
+      return;
+    }
+    if (startDate && endDate && startDate > endDate) {
+      toast.error("The start date must be before the end date.");
+      return;
+    }
     console.log("[Reports] refreshAllData invoked");
     await Promise.all([
       fetchOverallMetrics(),
@@ -393,6 +409,7 @@ export default function ReportsPage() {
     ]);
     console.log("[Reports] refreshAllData finished");
   }, [
+    dateRange,
     fetchOverallMetrics,
     fetchProfitMargins,
     fetchSalesTrends,

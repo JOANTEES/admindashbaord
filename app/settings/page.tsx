@@ -73,7 +73,23 @@ export default function SettingsPage() {
   const handleSave = async () => {
     try {
       setIsSaving(true);
-      const resp = await apiClient.updateAppSettings(settings);
+      // Send every field except id/updatedAt (kept so fields this page
+      // doesn't show, like pickupAddress, aren't lost), and turn any number
+      // field left empty while editing into 0.
+      const num = (value: unknown) => Number(value) || 0;
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { id, updatedAt, ...editable } = settings;
+      const resp = await apiClient.updateAppSettings({
+        ...editable,
+        taxRate: num(settings.taxRate),
+        freeShippingThreshold: num(settings.freeShippingThreshold),
+        largeOrderQuantityThreshold: Math.round(
+          num(settings.largeOrderQuantityThreshold)
+        ),
+        largeOrderDeliveryFee: num(settings.largeOrderDeliveryFee),
+        currencySymbol: settings.currencySymbol,
+        currencyCode: settings.currencyCode,
+      });
       const possibleError = (resp as unknown as { error?: string }).error;
       if (possibleError) {
         let message = possibleError;
@@ -224,7 +240,7 @@ export default function SettingsPage() {
                             onChange={(e) =>
                               handleSettingChange(
                                 "taxRate",
-                                parseFloat(e.target.value) || 0
+                                e.target.value === "" ? "" : Number(e.target.value)
                               )
                             }
                             placeholder="10.0"
@@ -295,7 +311,7 @@ export default function SettingsPage() {
                             onChange={(e) =>
                               handleSettingChange(
                                 "freeShippingThreshold",
-                                parseFloat(e.target.value) || 0
+                                e.target.value === "" ? "" : Number(e.target.value)
                               )
                             }
                             placeholder="100.00"
@@ -316,7 +332,7 @@ export default function SettingsPage() {
                             onChange={(e) =>
                               handleSettingChange(
                                 "largeOrderQuantityThreshold",
-                                parseInt(e.target.value) || 0
+                                e.target.value === "" ? "" : Number(e.target.value)
                               )
                             }
                             placeholder="10"
@@ -339,7 +355,7 @@ export default function SettingsPage() {
                             onChange={(e) =>
                               handleSettingChange(
                                 "largeOrderDeliveryFee",
-                                parseFloat(e.target.value) || 0
+                                e.target.value === "" ? "" : Number(e.target.value)
                               )
                             }
                             placeholder="50.00"
