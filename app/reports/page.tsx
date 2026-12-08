@@ -37,6 +37,16 @@ import {
   IconCalendar,
 } from "@tabler/icons-react";
 import { apiClient } from "@/lib/api";
+import { exportMonthlySales } from "@/lib/sales-export";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { toast } from "sonner";
 
 // Types for reports data
@@ -146,6 +156,37 @@ interface AcquisitionTrend {
 export default function ReportsPage() {
   const [activeTab, setActiveTab] = useState("overview");
   const [loading, setLoading] = useState(false);
+  const [isExportOpen, setIsExportOpen] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportMonth, setExportMonth] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  });
+
+  const handleExport = async () => {
+    if (!exportMonth) {
+      toast.error("Choose a month to export.");
+      return;
+    }
+    setIsExporting(true);
+    try {
+      const count = await exportMonthlySales(exportMonth);
+      toast.success(
+        count === 0
+          ? "No orders that month: downloaded an empty report."
+          : `Downloaded ${count} order${count === 1 ? "" : "s"}.`
+      );
+      setIsExportOpen(false);
+    } catch (error) {
+      toast.error(
+        `Couldn't export sales: ${
+          error instanceof Error ? error.message : "unknown error"
+        }`
+      );
+    } finally {
+      setIsExporting(false);
+    }
+  };
   const [dateRange, setDateRange] = useState({
     startDate: "",
     endDate: "",
@@ -429,10 +470,45 @@ export default function ReportsPage() {
                           <IconChartBar className="h-4 w-4 mr-2" />
                           Generate
                         </Button>
-                        <Button variant="outline" size="sm">
-                          <IconDownload className="h-4 w-4 mr-2" />
-                          Export
-                        </Button>
+                        <Dialog
+                          open={isExportOpen}
+                          onOpenChange={setIsExportOpen}
+                        >
+                          <DialogTrigger asChild>
+                            <Button variant="outline" size="sm">
+                              <IconDownload className="h-4 w-4 mr-2" />
+                              Export
+                            </Button>
+                          </DialogTrigger>
+                          <DialogContent className="sm:max-w-sm">
+                            <DialogHeader>
+                              <DialogTitle>Export monthly sales</DialogTitle>
+                              <DialogDescription>
+                                Downloads every order placed in the month as a
+                                spreadsheet (CSV, opens in Excel).
+                              </DialogDescription>
+                            </DialogHeader>
+                            <div className="space-y-2">
+                              <Label htmlFor="exportMonth">Month</Label>
+                              <Input
+                                id="exportMonth"
+                                type="month"
+                                value={exportMonth}
+                                max={new Date().toISOString().slice(0, 7)}
+                                onChange={(e) => setExportMonth(e.target.value)}
+                              />
+                            </div>
+                            <DialogFooter>
+                              <Button
+                                onClick={handleExport}
+                                disabled={isExporting || !exportMonth}
+                              >
+                                <IconDownload className="h-4 w-4 mr-2" />
+                                {isExporting ? "Preparing…" : "Download CSV"}
+                              </Button>
+                            </DialogFooter>
+                          </DialogContent>
+                        </Dialog>
                       </div>
                     </div>
 

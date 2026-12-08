@@ -47,6 +47,7 @@ import {
 import { ProtectedRoute } from "@/components/protected-route";
 import { toast } from "sonner";
 import { apiClient } from "@/lib/api";
+import { downloadCsv } from "@/lib/csv";
 import { usePaymentsQuery, useInvalidateQueries } from "@/hooks/use-app-queries";
 
 interface PaymentTransaction {
@@ -288,6 +289,41 @@ export default function PaymentsPage() {
     sortBy,
     sortOrder,
   ]);
+
+  // Downloads the payments currently listed (after search and filters).
+  const handleExportPayments = () => {
+    const rows = filteredAndSortedPayments.map((payment) => [
+      payment.order_number || payment.booking_title || payment.id,
+      payment.order_customer || payment.booking_customer || payment.customerName || "",
+      new Date(payment.created_at).toLocaleString("en-GB"),
+      payment.status,
+      payment.method.replace(/_/g, " "),
+      payment.provider,
+      payment.currency,
+      Number(payment.amount || 0),
+      calculateAmountPaid(payment),
+      calculateRemainingAmount(payment),
+    ]);
+    const today = new Date().toISOString().slice(0, 10);
+    downloadCsv(`payments-${today}.csv`, [
+      [
+        "Reference",
+        "Customer",
+        "Date",
+        "Status",
+        "Method",
+        "Provider",
+        "Currency",
+        "Amount",
+        "Paid",
+        "Remaining",
+      ],
+      ...rows,
+    ]);
+    toast.success(
+      `Downloaded ${rows.length} payment${rows.length === 1 ? "" : "s"}.`
+    );
+  };
 
   const paymentMethods = ["cash", "bank_transfer", "check", "paystack"];
   const statuses = [
@@ -567,6 +603,8 @@ export default function PaymentsPage() {
                       <Button
                         variant="outline"
                         className="flex items-center gap-2"
+                        onClick={handleExportPayments}
+                        disabled={filteredAndSortedPayments.length === 0}
                       >
                         <IconDownload className="h-4 w-4" />
                         Export
