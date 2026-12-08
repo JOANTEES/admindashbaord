@@ -34,6 +34,8 @@ import { apiClient } from "@/lib/api";
 import {
   DEFAULT_SITE_SETTINGS,
   STOREFRONT_URL,
+  formatCopyright,
+  parseHeadline,
   withDefaults,
   type FooterLink,
   type PageContent,
@@ -71,25 +73,78 @@ import {
 
 type LoadState = "loading" | "ready" | "unavailable" | "error";
 
-const slugify = (value: string) =>
+// While typing: lowercase letters, digits and single hyphens.
+const toSlugInput = (value: string) =>
   value
     .toLowerCase()
-    .trim()
     .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+    .replace(/^-+/, "");
+// Final form (on add/save): also drop a trailing hyphen.
+const toSlug = (value: string) => toSlugInput(value).replace(/-+$/, "");
 
-// Mirrors how the storefront hero renders the headline: *word* is gold italic,
-// a line break starts a new line.
+const iconClass = "h-4 w-4";
+const SOCIAL_PLATFORMS = [
+  { label: "Facebook", Icon: IconBrandFacebook },
+  { label: "Instagram", Icon: IconBrandInstagram },
+  { label: "Twitter", Icon: IconBrandTwitter },
+  { label: "YouTube", Icon: IconBrandYoutube },
+  { label: "LinkedIn", Icon: IconBrandLinkedin },
+  { label: "TikTok", Icon: IconBrandTiktok },
+  { label: "Pinterest", Icon: IconBrandPinterest },
+  { label: "Snapchat", Icon: IconBrandSnapchat },
+  { label: "Discord", Icon: IconBrandDiscord },
+  { label: "Telegram", Icon: IconBrandTelegram },
+  { label: "WhatsApp", Icon: IconBrandWhatsapp },
+] as const;
+
+const getSocialIcon = (icon: string) => {
+  const platform = SOCIAL_PLATFORMS.find(
+    (p) => p.label.toLowerCase() === icon
+  );
+  const Icon = platform?.Icon ?? IconLink;
+  return <Icon className={iconClass} />;
+};
+
+const platformOptions = SOCIAL_PLATFORMS.map(({ label }) => (
+  <SelectItem key={label} value={label}>
+    {label}
+  </SelectItem>
+));
+
+const COLOR_SCHEMES = [
+  { name: "Ocean Blue", primary: "#3b82f6", secondary: "#1e40af", accent: "#06b6d4", background: "#ffffff", text: "#1f2937" },
+  { name: "Forest Green", primary: "#10b981", secondary: "#047857", accent: "#f59e0b", background: "#ffffff", text: "#1f2937" },
+  { name: "Sunset Orange", primary: "#f97316", secondary: "#ea580c", accent: "#eab308", background: "#ffffff", text: "#1f2937" },
+  { name: "Royal Purple", primary: "#8b5cf6", secondary: "#7c3aed", accent: "#ec4899", background: "#ffffff", text: "#1f2937" },
+  { name: "Midnight Dark", primary: "#6366f1", secondary: "#4f46e5", accent: "#f59e0b", background: "#1f2937", text: "#f9fafb" },
+  { name: "Rose Gold", primary: "#ec4899", secondary: "#be185d", accent: "#f59e0b", background: "#fef7f0", text: "#1f2937" },
+];
+
+const FONT_OPTIONS = [
+  { name: "Inter", category: "Sans-serif" },
+  { name: "Roboto", category: "Sans-serif" },
+  { name: "Open Sans", category: "Sans-serif" },
+  { name: "Lato", category: "Sans-serif" },
+  { name: "Montserrat", category: "Sans-serif" },
+  { name: "Poppins", category: "Sans-serif" },
+  { name: "Playfair Display", category: "Serif" },
+  { name: "Merriweather", category: "Serif" },
+  { name: "Source Code Pro", category: "Monospace" },
+  { name: "Fira Code", category: "Monospace" },
+];
+
+// Same parsing as the storefront hero: *word* is gold italic, a line break
+// starts a new line.
 function renderHeadline(text: string) {
-  return text.split("\n").map((line, lineIndex) => (
+  return parseHeadline(text).map((parts, lineIndex) => (
     <span key={lineIndex} className="block">
-      {line.split(/(\*[^*]+\*)/g).map((part, i) =>
-        part.startsWith("*") && part.endsWith("*") && part.length > 2 ? (
+      {parts.map((part, i) =>
+        part.highlight ? (
           <span key={i} className="italic text-yellow-400">
-            {part.slice(1, -1)}
+            {part.text}
           </span>
         ) : (
-          <span key={i}>{part}</span>
+          <span key={i}>{part.text}</span>
         )
       )}
     </span>
@@ -126,8 +181,22 @@ export default function SiteEditorPage() {
     () => ({ siteContent, footerContent, footerLinks, socialLinks, pages }),
     [siteContent, footerContent, footerLinks, socialLinks, pages]
   );
-  const hasUnsavedChanges =
-    loadState === "ready" && JSON.stringify(currentSettings) !== savedSnapshot;
+  // Serializing includes all page HTML, so only redo it when settings change.
+  const hasUnsavedChanges = useMemo(
+    () =>
+      loadState === "ready" &&
+      JSON.stringify(currentSettings) !== savedSnapshot,
+    [loadState, currentSettings, savedSnapshot]
+  );
+
+  const statusText = (() => {
+    if (loadState === "loading") return "Loading saved content…";
+    if (hasUnsavedChanges) return "You have unsaved changes";
+    if (lastSaved) return `Last saved ${new Date(lastSaved).toLocaleString()}`;
+    if (loadState === "ready")
+      return "Showing the site's current content (not saved yet)";
+    return "";
+  })();
 
   const applySettings = (settings: SiteSettings) => {
     setSiteContent(settings.siteContent);
@@ -184,86 +253,6 @@ export default function SiteEditorPage() {
     metaDescription: "",
   });
 
-  // Predefined color schemes
-  const colorSchemes = [
-    {
-      name: "Ocean Blue",
-      primary: "#3b82f6",
-      secondary: "#1e40af",
-      accent: "#06b6d4",
-      background: "#ffffff",
-      text: "#1f2937",
-    },
-    {
-      name: "Forest Green",
-      primary: "#10b981",
-      secondary: "#047857",
-      accent: "#f59e0b",
-      background: "#ffffff",
-      text: "#1f2937",
-    },
-    {
-      name: "Sunset Orange",
-      primary: "#f97316",
-      secondary: "#ea580c",
-      accent: "#eab308",
-      background: "#ffffff",
-      text: "#1f2937",
-    },
-    {
-      name: "Royal Purple",
-      primary: "#8b5cf6",
-      secondary: "#7c3aed",
-      accent: "#ec4899",
-      background: "#ffffff",
-      text: "#1f2937",
-    },
-    {
-      name: "Midnight Dark",
-      primary: "#6366f1",
-      secondary: "#4f46e5",
-      accent: "#f59e0b",
-      background: "#1f2937",
-      text: "#f9fafb",
-    },
-    {
-      name: "Rose Gold",
-      primary: "#ec4899",
-      secondary: "#be185d",
-      accent: "#f59e0b",
-      background: "#fef7f0",
-      text: "#1f2937",
-    },
-  ];
-
-  const fontOptions = [
-    { name: "Inter", category: "Sans-serif", weight: "400, 500, 600, 700" },
-    { name: "Roboto", category: "Sans-serif", weight: "300, 400, 500, 700" },
-    { name: "Open Sans", category: "Sans-serif", weight: "300, 400, 600, 700" },
-    { name: "Lato", category: "Sans-serif", weight: "300, 400, 700" },
-    {
-      name: "Montserrat",
-      category: "Sans-serif",
-      weight: "300, 400, 500, 600, 700",
-    },
-    {
-      name: "Poppins",
-      category: "Sans-serif",
-      weight: "300, 400, 500, 600, 700",
-    },
-    {
-      name: "Playfair Display",
-      category: "Serif",
-      weight: "400, 500, 600, 700",
-    },
-    { name: "Merriweather", category: "Serif", weight: "300, 400, 700" },
-    {
-      name: "Source Code Pro",
-      category: "Monospace",
-      weight: "300, 400, 500, 600",
-    },
-    { name: "Fira Code", category: "Monospace", weight: "300, 400, 500, 600" },
-  ];
 
   const handleInputChange = (field: string, value: string) => {
     setSiteContent((prev) => ({
@@ -321,12 +310,18 @@ export default function SiteEditorPage() {
     value: string
   ) => {
     setSocialLinks((prev) =>
-      prev.map((link) => (link.id === id ? { ...link, [field]: value } : link))
+      prev.map((link) =>
+        link.id !== id
+          ? link
+          : field === "platform"
+          ? { ...link, platform: value, icon: value.toLowerCase() }
+          : { ...link, [field]: value }
+      )
     );
   };
 
   const addPage = () => {
-    const slug = slugify(newPage.slug || newPage.title);
+    const slug = toSlug(newPage.slug || newPage.title);
     if (!newPage.title.trim() || !slug) {
       toast.error("Enter a page title.");
       return;
@@ -364,7 +359,8 @@ export default function SiteEditorPage() {
   };
 
   const handleSave = async () => {
-    const slugs = pages.map((page) => slugify(page.slug));
+    const cleanPages = pages.map((page) => ({ ...page, slug: toSlug(page.slug) }));
+    const slugs = cleanPages.map((page) => page.slug);
     if (slugs.some((slug) => !slug)) {
       toast.error("Every page needs a URL slug.");
       return;
@@ -377,7 +373,7 @@ export default function SiteEditorPage() {
     setIsSaving(true);
     const settings: SiteSettings = {
       ...currentSettings,
-      pages: pages.map((page) => ({ ...page, slug: slugify(page.slug) })),
+      pages: cleanPages,
     };
     const response = await apiClient.updateSiteSettings(settings);
     setIsSaving(false);
@@ -403,36 +399,8 @@ export default function SiteEditorPage() {
     window.open(STOREFRONT_URL, "_blank", "noopener,noreferrer");
   };
 
-  const getSocialIcon = (icon: string) => {
-    switch (icon) {
-      case "facebook":
-        return <IconBrandFacebook className="h-4 w-4" />;
-      case "instagram":
-        return <IconBrandInstagram className="h-4 w-4" />;
-      case "twitter":
-        return <IconBrandTwitter className="h-4 w-4" />;
-      case "youtube":
-        return <IconBrandYoutube className="h-4 w-4" />;
-      case "linkedin":
-        return <IconBrandLinkedin className="h-4 w-4" />;
-      case "tiktok":
-        return <IconBrandTiktok className="h-4 w-4" />;
-      case "pinterest":
-        return <IconBrandPinterest className="h-4 w-4" />;
-      case "snapchat":
-        return <IconBrandSnapchat className="h-4 w-4" />;
-      case "discord":
-        return <IconBrandDiscord className="h-4 w-4" />;
-      case "telegram":
-        return <IconBrandTelegram className="h-4 w-4" />;
-      case "whatsapp":
-        return <IconBrandWhatsapp className="h-4 w-4" />;
-      default:
-        return <IconLink className="h-4 w-4" />;
-    }
-  };
 
-  const applyColorScheme = (scheme: (typeof colorSchemes)[0]) => {
+  const applyColorScheme = (scheme: (typeof COLOR_SCHEMES)[0]) => {
     setSiteContent((prev) => ({
       ...prev,
       primaryColor: scheme.primary,
@@ -460,15 +428,7 @@ export default function SiteEditorPage() {
                   {STOREFRONT_URL.replace(/^https?:\/\//, "")}
                 </p>
                 <p className="text-xs text-muted-foreground mt-1">
-                  {loadState === "loading"
-                    ? "Loading saved content…"
-                    : hasUnsavedChanges
-                    ? "You have unsaved changes"
-                    : lastSaved
-                    ? `Last saved ${new Date(lastSaved).toLocaleString()}`
-                    : loadState === "ready"
-                    ? "Showing the site's current content (not saved yet)"
-                    : ""}
+                  {statusText}
                 </p>
               </div>
               <div className="flex items-center space-x-2">
@@ -846,39 +806,7 @@ export default function SiteEditorPage() {
                                       <SelectValue placeholder="Select platform" />
                                     </SelectTrigger>
                                     <SelectContent>
-                                      <SelectItem value="Facebook">
-                                        Facebook
-                                      </SelectItem>
-                                      <SelectItem value="Instagram">
-                                        Instagram
-                                      </SelectItem>
-                                      <SelectItem value="Twitter">
-                                        Twitter
-                                      </SelectItem>
-                                      <SelectItem value="YouTube">
-                                        YouTube
-                                      </SelectItem>
-                                      <SelectItem value="LinkedIn">
-                                        LinkedIn
-                                      </SelectItem>
-                                      <SelectItem value="TikTok">
-                                        TikTok
-                                      </SelectItem>
-                                      <SelectItem value="Pinterest">
-                                        Pinterest
-                                      </SelectItem>
-                                      <SelectItem value="Snapchat">
-                                        Snapchat
-                                      </SelectItem>
-                                      <SelectItem value="Discord">
-                                        Discord
-                                      </SelectItem>
-                                      <SelectItem value="Telegram">
-                                        Telegram
-                                      </SelectItem>
-                                      <SelectItem value="WhatsApp">
-                                        WhatsApp
-                                      </SelectItem>
+                                      {platformOptions}
                                     </SelectContent>
                                   </Select>
                                 </div>
@@ -956,39 +884,7 @@ export default function SiteEditorPage() {
                                       <SelectValue placeholder="Select platform" />
                                     </SelectTrigger>
                                     <SelectContent>
-                                      <SelectItem value="Facebook">
-                                        Facebook
-                                      </SelectItem>
-                                      <SelectItem value="Instagram">
-                                        Instagram
-                                      </SelectItem>
-                                      <SelectItem value="Twitter">
-                                        Twitter
-                                      </SelectItem>
-                                      <SelectItem value="YouTube">
-                                        YouTube
-                                      </SelectItem>
-                                      <SelectItem value="LinkedIn">
-                                        LinkedIn
-                                      </SelectItem>
-                                      <SelectItem value="TikTok">
-                                        TikTok
-                                      </SelectItem>
-                                      <SelectItem value="Pinterest">
-                                        Pinterest
-                                      </SelectItem>
-                                      <SelectItem value="Snapchat">
-                                        Snapchat
-                                      </SelectItem>
-                                      <SelectItem value="Discord">
-                                        Discord
-                                      </SelectItem>
-                                      <SelectItem value="Telegram">
-                                        Telegram
-                                      </SelectItem>
-                                      <SelectItem value="WhatsApp">
-                                        WhatsApp
-                                      </SelectItem>
+                                      {platformOptions}
                                     </SelectContent>
                                   </Select>
                                 </div>
@@ -1013,54 +909,6 @@ export default function SiteEditorPage() {
                               </div>
 
                               <div className="flex items-center space-x-2">
-                                <Label htmlFor={`icon-${social.id}`}>
-                                  Icon
-                                </Label>
-                                <Select
-                                  value={social.icon}
-                                  onValueChange={(value) =>
-                                    updateSocialLink(social.id, "icon", value)
-                                  }
-                                >
-                                  <SelectTrigger className="w-32">
-                                    <SelectValue placeholder="Select icon" />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    <SelectItem value="facebook">
-                                      Facebook
-                                    </SelectItem>
-                                    <SelectItem value="instagram">
-                                      Instagram
-                                    </SelectItem>
-                                    <SelectItem value="twitter">
-                                      Twitter
-                                    </SelectItem>
-                                    <SelectItem value="youtube">
-                                      YouTube
-                                    </SelectItem>
-                                    <SelectItem value="linkedin">
-                                      LinkedIn
-                                    </SelectItem>
-                                    <SelectItem value="tiktok">
-                                      TikTok
-                                    </SelectItem>
-                                    <SelectItem value="pinterest">
-                                      Pinterest
-                                    </SelectItem>
-                                    <SelectItem value="snapchat">
-                                      Snapchat
-                                    </SelectItem>
-                                    <SelectItem value="discord">
-                                      Discord
-                                    </SelectItem>
-                                    <SelectItem value="telegram">
-                                      Telegram
-                                    </SelectItem>
-                                    <SelectItem value="whatsapp">
-                                      WhatsApp
-                                    </SelectItem>
-                                  </SelectContent>
-                                </Select>
                                 <div className="ml-2">
                                   {getSocialIcon(social.icon)}
                                 </div>
@@ -1161,10 +1009,7 @@ export default function SiteEditorPage() {
 
                         <div className="flex justify-between items-center text-sm text-gray-300">
                           <span>
-                            {footerContent.copyright.replace(
-                              "{year}",
-                              String(new Date().getFullYear())
-                            )}
+                            {formatCopyright(footerContent.copyright)}
                           </span>
                           <div className="flex space-x-4">
                             {footerLinks.slice(4).map((link) => (
@@ -1246,16 +1091,14 @@ export default function SiteEditorPage() {
                                       onChange={(e) =>
                                         setNewPage({
                                           ...newPage,
-                                          slug: e.target.value,
+                                          slug: toSlugInput(e.target.value),
                                         })
                                       }
                                       placeholder="about-us"
                                     />
                                     <p className="text-xs text-muted-foreground mt-1">
                                       Page address: /p/
-                                      {newPage.slug
-                                        ? slugify(newPage.slug)
-                                        : slugify(newPage.title) || "…"}
+                                      {toSlug(newPage.slug || newPage.title) || "…"}
                                     </p>
                                   </div>
                                 </div>
@@ -1393,22 +1236,22 @@ export default function SiteEditorPage() {
                             value={selectedPage.slug}
                             onChange={(e) =>
                               updatePage(selectedPage.id, {
-                                slug: e.target.value,
+                                slug: toSlugInput(e.target.value),
                               })
                             }
                           />
                           <p className="text-xs text-muted-foreground mt-1">
                             {selectedPage.isPublished ? (
                               <a
-                                href={`${STOREFRONT_URL}/p/${slugify(selectedPage.slug)}`}
+                                href={`${STOREFRONT_URL}/p/${selectedPage.slug}`}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="underline"
                               >
-                                {STOREFRONT_URL}/p/{slugify(selectedPage.slug)}
+                                {STOREFRONT_URL}/p/{selectedPage.slug}
                               </a>
                             ) : (
-                              <>Draft: publish it to show it at /p/{slugify(selectedPage.slug)}</>
+                              <>Draft: publish it to show it at /p/{selectedPage.slug}</>
                             )}
                           </p>
                         </div>
@@ -1493,7 +1336,7 @@ export default function SiteEditorPage() {
                     </CardHeader>
                     <CardContent>
                       <div className="grid grid-cols-2 gap-3">
-                        {colorSchemes.map((scheme, index) => (
+                        {COLOR_SCHEMES.map((scheme, index) => (
                           <div
                             key={index}
                             className="cursor-pointer border rounded-lg p-3 hover:border-primary transition-colors"
@@ -1676,7 +1519,7 @@ export default function SiteEditorPage() {
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
-                            {fontOptions.map((font) => (
+                            {FONT_OPTIONS.map((font) => (
                               <SelectItem key={font.name} value={font.name}>
                                 <div>
                                   <div className="font-medium">{font.name}</div>
@@ -1702,7 +1545,7 @@ export default function SiteEditorPage() {
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
-                            {fontOptions.map((font) => (
+                            {FONT_OPTIONS.map((font) => (
                               <SelectItem key={font.name} value={font.name}>
                                 <div>
                                   <div className="font-medium">{font.name}</div>

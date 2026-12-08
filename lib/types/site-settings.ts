@@ -44,7 +44,6 @@ export interface SiteContent {
   accentColor: string;
   backgroundColor: string;
   textColor: string;
-  fontFamily: string;
   headingFont: string;
   bodyFont: string;
   fontSize: string;
@@ -95,7 +94,6 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
     accentColor: "#c8102e",
     backgroundColor: "#000000",
     textColor: "#ffffff",
-    fontFamily: "Inter",
     headingFont: "Playfair Display",
     bodyFont: "Inter",
     fontSize: "16px",
@@ -145,6 +143,27 @@ export function withDefaults(saved: Partial<SiteSettings> | null | undefined): S
     socialLinks: Array.isArray(saved.socialLinks) ? saved.socialLinks : d.socialLinks,
     pages: Array.isArray(saved.pages) ? saved.pages : d.pages,
   };
+}
+
+export function formatCopyright(text: string): string {
+  return text.replace("{year}", String(new Date().getFullYear()));
+}
+
+// Splits a headline into lines and marks *highlighted* words. Same rules as
+// the storefront's parseHeadline in joanweb/app/lib/site-settings.ts.
+export function parseHeadline(
+  text: string
+): { text: string; highlight: boolean }[][] {
+  return text.split("\n").map((line) =>
+    line
+      .split(/(\*[^*]+\*)/g)
+      .filter(Boolean)
+      .map((part) =>
+        part.length > 2 && part.startsWith("*") && part.endsWith("*")
+          ? { text: part.slice(1, -1), highlight: true }
+          : { text: part, highlight: false }
+      )
+  );
 }
 
 // Custom pages are served on the storefront at /p/<slug>.
