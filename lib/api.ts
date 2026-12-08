@@ -1,3 +1,5 @@
+import type { SiteSettings, SiteSettingsResponse } from "./types/site-settings";
+
 // API client for frontend-backend communication
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "/backend-api";
 
@@ -91,7 +93,7 @@ class ApiClient {
       responseType?: string;
       skipRefresh?: boolean; // Skip refresh for refresh token requests
     } = {}
-  ): Promise<{ data: T; error?: string; errorCode?: string }> {
+  ): Promise<{ data: T; error?: string; errorCode?: string; status?: number }> {
     try {
       const token = this.getToken();
       const method = options.method || "GET";
@@ -164,6 +166,7 @@ class ApiClient {
           data: {} as T,
           error: errorData.message || "Request failed",
           errorCode: errorData.errorCode,
+          status: response.status,
         };
       }
 
@@ -884,6 +887,19 @@ class ApiClient {
     return this.request("/admin/settings", {
       method: "PUT",
       body: JSON.stringify(data),
+    });
+  }
+
+  // Site content (managed in the Site Editor, read by the storefront).
+  // Backend contract: docs/20-site-settings-backend.md
+  async getSiteSettings() {
+    return this.request<SiteSettingsResponse>("/site-settings");
+  }
+
+  async updateSiteSettings(settings: SiteSettings) {
+    return this.request<SiteSettingsResponse>("/site-settings", {
+      method: "PUT",
+      body: JSON.stringify({ settings }),
     });
   }
 

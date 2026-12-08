@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
 import { AppSidebar } from "@/components/app-sidebar";
 import { SiteHeader } from "@/components/site-header";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -29,7 +30,16 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { ProtectedRoute } from "@/components/protected-route";
-import Image from "next/image";
+import { apiClient } from "@/lib/api";
+import {
+  DEFAULT_SITE_SETTINGS,
+  STOREFRONT_URL,
+  withDefaults,
+  type FooterLink,
+  type PageContent,
+  type SiteSettings,
+  type SocialLink,
+} from "@/lib/types/site-settings";
 import {
   IconEdit,
   IconEye,
@@ -50,142 +60,109 @@ import {
   IconBrandSnapchat,
   IconBrandDiscord,
   IconBrandTelegram,
+  IconBrandWhatsapp,
+  IconAlertTriangle,
+  IconLoader2,
   IconSettings,
   IconPalette,
   IconLayout,
   IconSeo,
 } from "@tabler/icons-react";
 
-interface FooterLink {
-  id: string;
-  title: string;
-  url: string;
-  target: "_blank" | "_self";
-}
+type LoadState = "loading" | "ready" | "unavailable" | "error";
 
-interface SocialLink {
-  id: string;
-  platform: string;
-  url: string;
-  icon: string;
-}
+const slugify = (value: string) =>
+  value
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
 
-interface PageContent {
-  id: string;
-  title: string;
-  slug: string;
-  content: string;
-  metaTitle: string;
-  metaDescription: string;
-  isPublished: boolean;
+// Mirrors how the storefront hero renders the headline: *word* is gold italic,
+// a line break starts a new line.
+function renderHeadline(text: string) {
+  return text.split("\n").map((line, lineIndex) => (
+    <span key={lineIndex} className="block">
+      {line.split(/(\*[^*]+\*)/g).map((part, i) =>
+        part.startsWith("*") && part.endsWith("*") && part.length > 2 ? (
+          <span key={i} className="italic text-yellow-400">
+            {part.slice(1, -1)}
+          </span>
+        ) : (
+          <span key={i}>{part}</span>
+        )
+      )}
+    </span>
+  ));
 }
 
 export default function SiteEditorPage() {
   const [activeTab, setActiveTab] = useState("homepage");
-  const [previewMode, setPreviewMode] = useState(false);
 
-  // Homepage content
-  const [siteContent, setSiteContent] = useState({
-    headline: "Welcome to Joantees",
-    subheadline:
-      "Discover the latest trends in fashion and style. Shop our curated collection of clothing and accessories.",
-    bannerImageUrl: "",
-    metaTitle: "Joantees - Fashion Store",
-    metaDescription:
-      "Discover the latest trends in fashion and style at Joantees. Shop our curated collection of clothing and accessories.",
-    primaryColor: "#3b82f6",
-    secondaryColor: "#1e40af",
-    accentColor: "#f59e0b",
-    backgroundColor: "#ffffff",
-    textColor: "#1f2937",
-    fontFamily: "Inter",
-    headingFont: "Inter",
-    bodyFont: "Inter",
-    fontSize: "16px",
-    lineHeight: "1.6",
-    borderRadius: "8px",
-    shadowIntensity: "medium",
-  });
+  const [loadState, setLoadState] = useState<LoadState>("loading");
+  const [isSaving, setIsSaving] = useState(false);
+  const [lastSaved, setLastSaved] = useState<string | null>(null);
+  const [savedSnapshot, setSavedSnapshot] = useState(() =>
+    JSON.stringify(DEFAULT_SITE_SETTINGS)
+  );
 
-  // Footer content
-  const [footerContent, setFooterContent] = useState({
-    companyName: "Joantees",
-    description:
-      "Your premier destination for fashion and style. We bring you the latest trends and timeless classics.",
-    address: "123 Fashion Street, Style City, SC 12345",
-    phone: "+1 (555) 123-4567",
-    email: "info@joantees.com",
-    copyright: "© 2024 Joantees. All rights reserved.",
-    showNewsletter: true,
-    newsletterTitle: "Subscribe to our newsletter",
-    newsletterDescription:
-      "Get the latest fashion updates and exclusive offers.",
-  });
+  const [siteContent, setSiteContent] = useState(
+    DEFAULT_SITE_SETTINGS.siteContent
+  );
+  const [footerContent, setFooterContent] = useState(
+    DEFAULT_SITE_SETTINGS.footerContent
+  );
+  const [footerLinks, setFooterLinks] = useState<FooterLink[]>(
+    DEFAULT_SITE_SETTINGS.footerLinks
+  );
+  const [socialLinks, setSocialLinks] = useState<SocialLink[]>(
+    DEFAULT_SITE_SETTINGS.socialLinks
+  );
+  const [pages, setPages] = useState<PageContent[]>(
+    DEFAULT_SITE_SETTINGS.pages
+  );
 
-  // Footer links
-  const [footerLinks, setFooterLinks] = useState<FooterLink[]>([
-    { id: "1", title: "About Us", url: "/about", target: "_self" },
-    { id: "2", title: "Contact", url: "/contact", target: "_self" },
-    { id: "3", title: "Shipping Info", url: "/shipping", target: "_self" },
-    { id: "4", title: "Returns", url: "/returns", target: "_self" },
-    { id: "5", title: "Privacy Policy", url: "/privacy", target: "_self" },
-    { id: "6", title: "Terms of Service", url: "/terms", target: "_self" },
-  ]);
+  const currentSettings: SiteSettings = useMemo(
+    () => ({ siteContent, footerContent, footerLinks, socialLinks, pages }),
+    [siteContent, footerContent, footerLinks, socialLinks, pages]
+  );
+  const hasUnsavedChanges =
+    loadState === "ready" && JSON.stringify(currentSettings) !== savedSnapshot;
 
-  // Social media links
-  const [socialLinks, setSocialLinks] = useState<SocialLink[]>([
-    {
-      id: "1",
-      platform: "Facebook",
-      url: "https://facebook.com/joantees",
-      icon: "facebook",
-    },
-    {
-      id: "2",
-      platform: "Instagram",
-      url: "https://instagram.com/joantees",
-      icon: "instagram",
-    },
-    {
-      id: "3",
-      platform: "Twitter",
-      url: "https://twitter.com/joantees",
-      icon: "twitter",
-    },
-    {
-      id: "4",
-      platform: "YouTube",
-      url: "https://youtube.com/joantees",
-      icon: "youtube",
-    },
-  ]);
+  const applySettings = (settings: SiteSettings) => {
+    setSiteContent(settings.siteContent);
+    setFooterContent(settings.footerContent);
+    setFooterLinks(settings.footerLinks);
+    setSocialLinks(settings.socialLinks);
+    setPages(settings.pages);
+    setSavedSnapshot(JSON.stringify(settings));
+  };
 
-  // Pages content
-  const [pages, setPages] = useState<PageContent[]>([
-    {
-      id: "1",
-      title: "About Us",
-      slug: "about",
-      content:
-        "<h1>About Joantees</h1><p>We are passionate about fashion and committed to bringing you the best in style and quality.</p>",
-      metaTitle: "About Us - Joantees",
-      metaDescription:
-        "Learn about Joantees, your premier fashion destination.",
-      isPublished: true,
-    },
-    {
-      id: "2",
-      title: "Contact",
-      slug: "contact",
-      content:
-        "<h1>Contact Us</h1><p>Get in touch with us for any questions or support.</p>",
-      metaTitle: "Contact Us - Joantees",
-      metaDescription: "Contact Joantees for support and inquiries.",
-      isPublished: true,
-    },
-  ]);
+  const loadSettings = useCallback(async () => {
+    setLoadState("loading");
+    const response = await apiClient.getSiteSettings();
+    if (response.error) {
+      setLoadState(response.status === 404 ? "unavailable" : "error");
+      return;
+    }
+    applySettings(withDefaults(response.data?.settings));
+    setLastSaved(response.data?.updatedAt ?? null);
+    setLoadState("ready");
+  }, []);
 
-  const [selectedPage, setSelectedPage] = useState<PageContent | null>(null);
+  useEffect(() => {
+    loadSettings();
+  }, [loadSettings]);
+
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [hasUnsavedChanges]);
+
+  const [selectedPageId, setSelectedPageId] = useState<string | null>(null);
+  const selectedPage = pages.find((page) => page.id === selectedPageId) ?? null;
   const [isAddLinkDialogOpen, setIsAddLinkDialogOpen] = useState(false);
   const [isAddSocialDialogOpen, setIsAddSocialDialogOpen] = useState(false);
   const [isAddPageDialogOpen, setIsAddPageDialogOpen] = useState(false);
@@ -295,7 +272,7 @@ export default function SiteEditorPage() {
     }));
   };
 
-  const handleFooterChange = (field: string, value: string | boolean) => {
+  const handleFooterChange = (field: string, value: string) => {
     setFooterContent((prev) => ({
       ...prev,
       [field]: value,
@@ -303,6 +280,10 @@ export default function SiteEditorPage() {
   };
 
   const addFooterLink = () => {
+    if (!newLink.title.trim() || !newLink.url.trim()) {
+      toast.error("Enter a title and URL for the link.");
+      return;
+    }
     const link: FooterLink = {
       id: Date.now().toString(),
       ...newLink,
@@ -317,6 +298,10 @@ export default function SiteEditorPage() {
   };
 
   const addSocialLink = () => {
+    if (!newSocial.platform || !newSocial.url.trim()) {
+      toast.error("Choose a platform and enter its URL.");
+      return;
+    }
     const social: SocialLink = {
       id: Date.now().toString(),
       ...newSocial,
@@ -341,9 +326,19 @@ export default function SiteEditorPage() {
   };
 
   const addPage = () => {
+    const slug = slugify(newPage.slug || newPage.title);
+    if (!newPage.title.trim() || !slug) {
+      toast.error("Enter a page title.");
+      return;
+    }
+    if (pages.some((page) => page.slug === slug)) {
+      toast.error(`A page with the URL /p/${slug} already exists.`);
+      return;
+    }
     const page: PageContent = {
       id: Date.now().toString(),
       ...newPage,
+      slug,
       isPublished: false,
     };
     setPages((prev) => [...prev, page]);
@@ -365,64 +360,47 @@ export default function SiteEditorPage() {
 
   const removePage = (id: string) => {
     setPages((prev) => prev.filter((page) => page.id !== id));
+    setSelectedPageId((current) => (current === id ? null : current));
   };
 
   const handleSave = async () => {
-    try {
-      // Show loading state
-      console.log("Saving site content:", {
-        siteContent,
-        footerContent,
-        footerLinks,
-        socialLinks,
-        pages,
-      });
-
-      // In a real implementation, you would:
-      // 1. Send data to your backend API
-      // 2. Update your website's CSS variables
-      // 3. Regenerate static pages if needed
-      // 4. Update database with new settings
-
-      // Real API call to save site settings
-      const response = await fetch("/api/site-settings", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Cache-Control": "no-cache, no-store, must-revalidate",
-          Pragma: "no-cache",
-          Expires: "0",
-        },
-        body: JSON.stringify({
-          siteContent,
-          footerContent,
-          footerLinks,
-          socialLinks,
-          pages,
-        }),
-      });
-
-      if (response.ok) {
-        await response.json();
-        alert("✅ Website updated successfully!");
-
-        // Optionally redirect to the updated website
-        // window.open('https://yourwebsite.com', '_blank')
-      } else {
-        const error = await response.json();
-        throw new Error(error.message || "Failed to save");
-      }
-    } catch (error) {
-      console.error("Error saving:", error);
-      alert("❌ Failed to save changes. Please try again.");
+    const slugs = pages.map((page) => slugify(page.slug));
+    if (slugs.some((slug) => !slug)) {
+      toast.error("Every page needs a URL slug.");
+      return;
     }
+    if (new Set(slugs).size !== slugs.length) {
+      toast.error("Two pages have the same URL slug.");
+      return;
+    }
+
+    setIsSaving(true);
+    const settings: SiteSettings = {
+      ...currentSettings,
+      pages: pages.map((page) => ({ ...page, slug: slugify(page.slug) })),
+    };
+    const response = await apiClient.updateSiteSettings(settings);
+    setIsSaving(false);
+
+    if (response.error) {
+      if (response.status === 404) {
+        setLoadState("unavailable");
+        toast.error("Saving isn't available yet: the backend has no site-settings endpoint.");
+      } else if (response.status === 401 || response.status === 403) {
+        toast.error("Your session doesn't allow this. Log in again as an admin.");
+      } else {
+        toast.error(`Couldn't save: ${response.error}`);
+      }
+      return;
+    }
+
+    applySettings(withDefaults(response.data?.settings ?? settings));
+    setLastSaved(response.data?.updatedAt ?? new Date().toISOString());
+    toast.success("Saved. joantee.com shows the changes within a few minutes.");
   };
 
   const handlePreviewLive = () => {
-    // This would open your actual website in a new tab
-    // Replace with your actual website URL
-    const websiteUrl = "https://yourwebsite.com"; // Replace with your actual URL
-    window.open(websiteUrl, "_blank");
+    window.open(STOREFRONT_URL, "_blank", "noopener,noreferrer");
   };
 
   const getSocialIcon = (icon: string) => {
@@ -447,6 +425,8 @@ export default function SiteEditorPage() {
         return <IconBrandDiscord className="h-4 w-4" />;
       case "telegram":
         return <IconBrandTelegram className="h-4 w-4" />;
+      case "whatsapp":
+        return <IconBrandWhatsapp className="h-4 w-4" />;
       default:
         return <IconLink className="h-4 w-4" />;
     }
@@ -476,27 +456,66 @@ export default function SiteEditorPage() {
                   Site Editor
                 </h2>
                 <p className="text-muted-foreground">
-                  Manage your website content, design, and settings
+                  Edit the content shown on{" "}
+                  {STOREFRONT_URL.replace(/^https?:\/\//, "")}
+                </p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  {loadState === "loading"
+                    ? "Loading saved content…"
+                    : hasUnsavedChanges
+                    ? "You have unsaved changes"
+                    : lastSaved
+                    ? `Last saved ${new Date(lastSaved).toLocaleString()}`
+                    : loadState === "ready"
+                    ? "Showing the site's current content (not saved yet)"
+                    : ""}
                 </p>
               </div>
               <div className="flex items-center space-x-2">
-                <Button
-                  variant="outline"
-                  onClick={() => setPreviewMode(!previewMode)}
-                >
-                  <IconEye className="h-4 w-4 mr-2" />
-                  {previewMode ? "Edit Mode" : "Preview"}
-                </Button>
                 <Button variant="outline" onClick={handlePreviewLive}>
-                  <IconLink className="h-4 w-4 mr-2" />
+                  <IconEye className="h-4 w-4 mr-2" />
                   View Live Site
                 </Button>
-                <Button onClick={handleSave}>
-                  <IconDownload className="h-4 w-4 mr-2" />
-                  Save Changes
+                <Button
+                  onClick={handleSave}
+                  disabled={isSaving || loadState !== "ready"}
+                >
+                  {isSaving ? (
+                    <IconLoader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <IconDownload className="h-4 w-4 mr-2" />
+                  )}
+                  {isSaving ? "Saving…" : "Save Changes"}
                 </Button>
               </div>
             </div>
+
+            {(loadState === "unavailable" || loadState === "error") && (
+              <div className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-900">
+                <IconAlertTriangle className="h-5 w-5 mt-0.5 shrink-0" />
+                <div className="flex-1 text-sm">
+                  {loadState === "unavailable" ? (
+                    <>
+                      <p className="font-medium">Saving isn&apos;t connected yet</p>
+                      <p>
+                        The backend doesn&apos;t have the site-settings endpoint
+                        yet, so changes can&apos;t be saved. The fields show
+                        what the website displays today. The spec for the
+                        backend is in docs/20-site-settings-backend.md.
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="font-medium">Couldn&apos;t load saved content</p>
+                      <p>Check your connection and try again.</p>
+                    </>
+                  )}
+                </div>
+                <Button variant="outline" size="sm" onClick={loadSettings}>
+                  Retry
+                </Button>
+              </div>
+            )}
 
             <Tabs
               value={activeTab}
@@ -524,7 +543,7 @@ export default function SiteEditorPage() {
                     <CardContent className="space-y-4">
                       <div>
                         <Label htmlFor="headline">Headline</Label>
-                        <Input
+                        <Textarea
                           id="headline"
                           value={siteContent.headline}
                           onChange={(e) =>
@@ -532,7 +551,12 @@ export default function SiteEditorPage() {
                           }
                           placeholder="Enter main headline"
                           className="mt-1"
+                          rows={2}
                         />
+                        <p className="text-xs text-muted-foreground mt-1">
+                          Wrap words in *asterisks* to show them in gold. Press
+                          Enter to start a new line.
+                        </p>
                       </div>
 
                       <div>
@@ -549,18 +573,6 @@ export default function SiteEditorPage() {
                         />
                       </div>
 
-                      <div>
-                        <Label htmlFor="bannerImageUrl">Banner Image URL</Label>
-                        <Input
-                          id="bannerImageUrl"
-                          value={siteContent.bannerImageUrl}
-                          onChange={(e) =>
-                            handleInputChange("bannerImageUrl", e.target.value)
-                          }
-                          placeholder="Enter banner image URL"
-                          className="mt-1"
-                        />
-                      </div>
                     </CardContent>
                   </Card>
 
@@ -569,49 +581,22 @@ export default function SiteEditorPage() {
                       <CardTitle>Live Preview</CardTitle>
                     </CardHeader>
                     <CardContent>
-                      <div className="border rounded-lg overflow-hidden">
-                        <div className="relative h-48 bg-gray-100">
-                          {siteContent.bannerImageUrl ? (
-                            <Image
-                              src={siteContent.bannerImageUrl}
-                              alt="Banner"
-                              width={600}
-                              height={192}
-                              className="w-full h-full object-cover"
-                              onError={(e) => {
-                                const target =
-                                  e.currentTarget as HTMLImageElement;
-                                target.style.display = "none";
-                                const nextElement =
-                                  target.nextElementSibling as HTMLElement;
-                                if (nextElement) {
-                                  nextElement.style.display = "flex";
-                                }
-                              }}
-                            />
-                          ) : null}
-                          <div
-                            className="w-full h-full flex items-center justify-center text-gray-500"
-                            style={{
-                              display: siteContent.bannerImageUrl
-                                ? "none"
-                                : "flex",
-                            }}
-                          >
-                            Banner Image Preview
-                          </div>
-                        </div>
-
-                        <div className="p-6 bg-white">
-                          <h1 className="text-2xl font-bold text-gray-900 mb-3">
-                            {siteContent.headline || "Your Headline Here"}
-                          </h1>
-                          <p className="text-gray-600 leading-relaxed">
-                            {siteContent.subheadline ||
-                              "Your subheadline text will appear here..."}
-                          </p>
-                        </div>
+                      <div className="rounded-lg overflow-hidden bg-black text-white p-8">
+                        <h1 className="text-3xl font-semibold leading-tight mb-4">
+                          {siteContent.headline
+                            ? renderHeadline(siteContent.headline)
+                            : "Your Headline Here"}
+                        </h1>
+                        <p className="text-neutral-300 leading-relaxed">
+                          {siteContent.subheadline ||
+                            "Your subheadline text will appear here..."}
+                        </p>
                       </div>
+                      <p className="text-xs text-muted-foreground mt-2">
+                        The hero photos and buttons on the website stay as they
+                        are; this text replaces the headline and the paragraph
+                        under it.
+                      </p>
                     </CardContent>
                   </Card>
                 </div>
@@ -701,61 +686,6 @@ export default function SiteEditorPage() {
                           />
                         </div>
 
-                        <div className="flex items-center space-x-2">
-                          <input
-                            type="checkbox"
-                            id="showNewsletter"
-                            checked={footerContent.showNewsletter}
-                            onChange={(e) =>
-                              handleFooterChange(
-                                "showNewsletter",
-                                e.target.checked
-                              )
-                            }
-                            className="rounded"
-                          />
-                          <Label htmlFor="showNewsletter">
-                            Show Newsletter Signup
-                          </Label>
-                        </div>
-
-                        {footerContent.showNewsletter && (
-                          <>
-                            <div>
-                              <Label htmlFor="newsletterTitle">
-                                Newsletter Title
-                              </Label>
-                              <Input
-                                id="newsletterTitle"
-                                value={footerContent.newsletterTitle}
-                                onChange={(e) =>
-                                  handleFooterChange(
-                                    "newsletterTitle",
-                                    e.target.value
-                                  )
-                                }
-                                className="mt-1"
-                              />
-                            </div>
-                            <div>
-                              <Label htmlFor="newsletterDescription">
-                                Newsletter Description
-                              </Label>
-                              <Textarea
-                                id="newsletterDescription"
-                                value={footerContent.newsletterDescription}
-                                onChange={(e) =>
-                                  handleFooterChange(
-                                    "newsletterDescription",
-                                    e.target.value
-                                  )
-                                }
-                                className="mt-1"
-                                rows={2}
-                              />
-                            </div>
-                          </>
-                        )}
                       </CardContent>
                     </Card>
 
@@ -946,6 +876,9 @@ export default function SiteEditorPage() {
                                       <SelectItem value="Telegram">
                                         Telegram
                                       </SelectItem>
+                                      <SelectItem value="WhatsApp">
+                                        WhatsApp
+                                      </SelectItem>
                                     </SelectContent>
                                   </Select>
                                 </div>
@@ -1053,6 +986,9 @@ export default function SiteEditorPage() {
                                       <SelectItem value="Telegram">
                                         Telegram
                                       </SelectItem>
+                                      <SelectItem value="WhatsApp">
+                                        WhatsApp
+                                      </SelectItem>
                                     </SelectContent>
                                   </Select>
                                 </div>
@@ -1120,6 +1056,9 @@ export default function SiteEditorPage() {
                                     <SelectItem value="telegram">
                                       Telegram
                                     </SelectItem>
+                                    <SelectItem value="whatsapp">
+                                      WhatsApp
+                                    </SelectItem>
                                   </SelectContent>
                                 </Select>
                                 <div className="ml-2">
@@ -1149,7 +1088,7 @@ export default function SiteEditorPage() {
                         <CardTitle>Footer Preview</CardTitle>
                         <Badge variant="outline" className="text-xs">
                           <IconLink className="h-3 w-3 mr-1" />
-                          Connected to Live Site
+                          Shown on the homepage
                         </Badge>
                       </div>
                     </CardHeader>
@@ -1164,18 +1103,24 @@ export default function SiteEditorPage() {
                               {footerContent.description}
                             </p>
                             <div className="space-y-2 text-sm text-gray-300">
-                              <div className="flex items-center space-x-2">
-                                <IconMapPin className="h-4 w-4" />
-                                <span>{footerContent.address}</span>
-                              </div>
-                              <div className="flex items-center space-x-2">
-                                <IconPhone className="h-4 w-4" />
-                                <span>{footerContent.phone}</span>
-                              </div>
-                              <div className="flex items-center space-x-2">
-                                <IconMail className="h-4 w-4" />
-                                <span>{footerContent.email}</span>
-                              </div>
+                              {footerContent.address && (
+                                <div className="flex items-center space-x-2">
+                                  <IconMapPin className="h-4 w-4" />
+                                  <span>{footerContent.address}</span>
+                                </div>
+                              )}
+                              {footerContent.phone && (
+                                <div className="flex items-center space-x-2">
+                                  <IconPhone className="h-4 w-4" />
+                                  <span>{footerContent.phone}</span>
+                                </div>
+                              )}
+                              {footerContent.email && (
+                                <div className="flex items-center space-x-2">
+                                  <IconMail className="h-4 w-4" />
+                                  <span>{footerContent.email}</span>
+                                </div>
+                              )}
                             </div>
                           </div>
 
@@ -1209,32 +1154,18 @@ export default function SiteEditorPage() {
                               ))}
                             </div>
 
-                            {footerContent.showNewsletter && (
-                              <div className="mt-6">
-                                <h4 className="font-semibold mb-2">
-                                  {footerContent.newsletterTitle}
-                                </h4>
-                                <p className="text-gray-300 text-sm mb-3">
-                                  {footerContent.newsletterDescription}
-                                </p>
-                                <div className="flex">
-                                  <Input
-                                    placeholder="Enter email"
-                                    className="bg-gray-800 border-gray-700"
-                                  />
-                                  <Button size="sm" className="ml-2">
-                                    Subscribe
-                                  </Button>
-                                </div>
-                              </div>
-                            )}
                           </div>
                         </div>
 
                         <Separator className="my-6 bg-gray-700" />
 
                         <div className="flex justify-between items-center text-sm text-gray-300">
-                          <span>{footerContent.copyright}</span>
+                          <span>
+                            {footerContent.copyright.replace(
+                              "{year}",
+                              String(new Date().getFullYear())
+                            )}
+                          </span>
                           <div className="flex space-x-4">
                             {footerLinks.slice(4).map((link) => (
                               <a
@@ -1252,10 +1183,10 @@ export default function SiteEditorPage() {
                       <div className="mt-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
                         <div className="flex items-center text-blue-800 text-sm">
                           <IconLink className="h-4 w-4 mr-2" />
-                          <span className="font-medium">Live Connection:</span>
-                          <span className="ml-2">
-                            This preview will automatically sync with your
-                            website footer when you save changes.
+                          <span>
+                            Address, phone and email only appear when filled
+                            in. Write {"{year}"} in the copyright to show the
+                            current year.
                           </span>
                         </div>
                       </div>
@@ -1320,6 +1251,12 @@ export default function SiteEditorPage() {
                                       }
                                       placeholder="about-us"
                                     />
+                                    <p className="text-xs text-muted-foreground mt-1">
+                                      Page address: /p/
+                                      {newPage.slug
+                                        ? slugify(newPage.slug)
+                                        : slugify(newPage.title) || "…"}
+                                    </p>
                                   </div>
                                 </div>
                                 <div>
@@ -1405,14 +1342,14 @@ export default function SiteEditorPage() {
                                   </Badge>
                                 </div>
                                 <p className="text-sm text-muted-foreground">
-                                  /{page.slug}
+                                  /p/{page.slug}
                                 </p>
                               </div>
                               <div className="flex items-center space-x-2">
                                 <Button
                                   variant="outline"
                                   size="sm"
-                                  onClick={() => setSelectedPage(page)}
+                                  onClick={() => setSelectedPageId(page.id)}
                                 >
                                   <IconEdit className="h-4 w-4" />
                                 </Button>
@@ -1460,6 +1397,20 @@ export default function SiteEditorPage() {
                               })
                             }
                           />
+                          <p className="text-xs text-muted-foreground mt-1">
+                            {selectedPage.isPublished ? (
+                              <a
+                                href={`${STOREFRONT_URL}/p/${slugify(selectedPage.slug)}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="underline"
+                              >
+                                {STOREFRONT_URL}/p/{slugify(selectedPage.slug)}
+                              </a>
+                            ) : (
+                              <>Draft: publish it to show it at /p/{slugify(selectedPage.slug)}</>
+                            )}
+                          </p>
                         </div>
                         <div>
                           <Label htmlFor="editPageContent">Content</Label>
@@ -1523,6 +1474,14 @@ export default function SiteEditorPage() {
 
               {/* Design Tab */}
               <TabsContent value="design" className="space-y-4">
+                <div className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+                  <IconAlertTriangle className="h-5 w-5 mt-0.5 shrink-0" />
+                  <p>
+                    These colours and fonts are saved but not applied to the
+                    website yet: its black-and-gold design is fixed in the
+                    storefront code.
+                  </p>
+                </div>
                 <div className="grid gap-6 lg:grid-cols-3">
                   {/* Color Schemes */}
                   <Card>
@@ -2059,7 +2018,11 @@ export default function SiteEditorPage() {
                         <Label htmlFor="keywords">Keywords</Label>
                         <Input
                           id="keywords"
-                          placeholder="fashion, clothing, style, trends"
+                          value={siteContent.keywords}
+                          onChange={(e) =>
+                            handleInputChange("keywords", e.target.value)
+                          }
+                          placeholder="graduation sash, custom stole, kente"
                           className="mt-1"
                         />
                         <p className="text-xs text-muted-foreground mt-1">
@@ -2071,9 +2034,16 @@ export default function SiteEditorPage() {
                         <Label htmlFor="ogImage">Open Graph Image URL</Label>
                         <Input
                           id="ogImage"
-                          placeholder="https://example.com/og-image.jpg"
+                          value={siteContent.ogImage}
+                          onChange={(e) =>
+                            handleInputChange("ogImage", e.target.value)
+                          }
+                          placeholder="https://joantee.com/logo.png"
                           className="mt-1"
                         />
+                        <p className="text-xs text-muted-foreground mt-1">
+                          Image shown when the site is shared on social media
+                        </p>
                       </div>
                     </CardContent>
                   </Card>
@@ -2091,7 +2061,7 @@ export default function SiteEditorPage() {
                                 "Your page title will appear here"}
                             </h3>
                             <p className="text-green-700 text-sm">
-                              https://joantees.com
+                              {STOREFRONT_URL}
                             </p>
                           </div>
                           <p className="text-gray-600 text-sm leading-relaxed">
