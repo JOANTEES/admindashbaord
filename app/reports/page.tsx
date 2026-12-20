@@ -5,6 +5,7 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { SiteHeader } from "@/components/site-header";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { ProtectedRoute } from "@/components/protected-route";
+import { EarningsReport } from "@/components/earnings-report";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -528,6 +529,9 @@ export default function ReportsPage() {
                         </Dialog>
                       </div>
                     </div>
+
+                    {/* Earnings report: yearly/monthly, downloadable */}
+                    <EarningsReport />
 
                     {/* Date Range Filter */}
                     <Card>

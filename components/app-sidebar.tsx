@@ -17,6 +17,7 @@ import {
   IconChartBar,
   IconMedal,
   IconMessage,
+  IconMail,
 } from "@tabler/icons-react";
 
 import { NavMain } from "@/components/nav-main";
@@ -94,6 +95,11 @@ const data = {
       title: "Reviews",
       url: "/reviews",
       icon: IconMessage,
+    },
+    {
+      title: "Messages",
+      url: "/messages",
+      icon: IconMail,
     },
     {
       title: "Settings",

@@ -53,6 +53,8 @@ import {
 } from "@/lib/dashboard-queries";
 import { toast } from "sonner";
 import { ProtectedRoute } from "@/components/protected-route";
+import { EarningsKpis } from "@/components/earnings-kpis";
+import { earningsKeys } from "@/lib/earnings";
 
 const emptyForm = {
   name: "",
@@ -99,6 +101,7 @@ export default function DashboardPage() {
     Promise.all([
       queryClient.invalidateQueries({ queryKey: dashboardKeys.stats() }),
       queryClient.invalidateQueries({ queryKey: dashboardKeys.admins() }),
+      queryClient.invalidateQueries({ queryKey: earningsKeys.all }),
     ]);
 
   const addAdminMutation = useMutation({
@@ -326,6 +329,12 @@ export default function DashboardPage() {
                       </CardContent>
                     </Card>
                   )}
+
+                  {/* Earnings KPIs (paid orders) */}
+                  <div className="mb-6">
+                    <h2 className="text-lg font-semibold mb-3">Earnings</h2>
+                    <EarningsKpis />
+                  </div>
 
                   {/* Stats Cards */}
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
