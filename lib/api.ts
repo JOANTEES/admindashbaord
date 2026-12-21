@@ -120,7 +120,9 @@ class ApiClient {
       // Handle token expiration with automatic refresh
       if (!response.ok && response.status === 401 && !options.skipRefresh) {
         try {
-          const errorData = await response.json();
+          // clone(): the body may need reading again below if this isn't
+          // an expired token.
+          const errorData = await response.clone().json();
 
           // Check if it's a token expiration error
           if (errorData.errorCode === "TOKEN_EXPIRED") {
@@ -156,15 +158,18 @@ class ApiClient {
       }
 
       if (!response.ok) {
-        let errorData;
+        // Read the body once: it may be JSON or an HTML error page.
+        const body = await response.text();
+        let errorData: { message?: string; errorCode?: string } = {};
         try {
-          errorData = await response.json();
+          errorData = JSON.parse(body);
         } catch {
-          errorData = { message: await response.text() };
+          // Not JSON (e.g. a server error page); don't show raw HTML.
         }
         return {
           data: {} as T,
-          error: errorData.message || "Request failed",
+          error:
+            errorData.message || `Request failed (${response.status})`,
           errorCode: errorData.errorCode,
           status: response.status,
         };
@@ -1151,7 +1156,7 @@ class ApiClient {
       success: boolean;
       message?: string;
       reviews: Review[];
-    }>("/reviews/admin");
+    }>("/reviews/admin?limit=500");
   }
 
   async approveReview(id: string | number) {
@@ -1162,6 +1167,51 @@ class ApiClient {
     }>(`/reviews/admin/${id}/approve`, {
       method: "PUT",
     });
+  }
+
+  // Earnings KPIs + monthly/yearly report (paid orders only)
+  async getEarnings(year?: number) {
+    const qs = year ? `?year=${encodeURIComponent(String(year))}` : "";
+    return this.request<{
+      success: boolean;
+      message?: string;
+      data: EarningsData;
+    }>(`/reports/earnings${qs}`);
+  }
+
+  // Website contact messages (admin inbox)
+  async getContactMessages(params: {
+    status?: ContactMessageStatus | "all";
+    search?: string;
+    page?: number;
+    limit?: number;
+  } = {}) {
+    const qs = new URLSearchParams();
+    if (params.status) qs.set("status", params.status);
+    if (params.search) qs.set("search", params.search);
+    qs.set("page", String(params.page ?? 1));
+    qs.set("limit", String(params.limit ?? 100));
+    return this.request<{
+      success: boolean;
+      message?: string;
+      messages: ContactMessage[];
+      counts: Record<ContactMessageStatus, number>;
+      pagination: { currentPage: number; totalPages: number; total: number };
+    }>(`/contact/admin?${qs}`);
+  }
+
+  async updateContactMessageStatus(id: number, status: ContactMessageStatus) {
+    return this.request<{ success: boolean; message?: string }>(
+      `/contact/admin/${id}`,
+      { method: "PATCH", body: JSON.stringify({ status }) }
+    );
+  }
+
+  async deleteContactMessage(id: number) {
+    return this.request<{ success: boolean; message?: string }>(
+      `/contact/admin/${id}`,
+      { method: "DELETE" }
+    );
   }
 
   async deleteReview(id: string | number) {
@@ -1248,6 +1298,69 @@ export interface DashboardStats {
   totalBookings: number;
   totalClothes: number;
   activeAdmins: number;
+}
+
+export type ContactMessageStatus = "new" | "read" | "replied" | "archived";
+
+export interface ContactMessage {
+  id: number;
+  name: string;
+  email: string;
+  phone: string | null;
+  subject: string | null;
+  message: string;
+  status: ContactMessageStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface EarningsAmount {
+  earnings: number;
+  orders: number;
+  changePct?: number | null;
+}
+
+export interface EarningsMonth {
+  month: number;
+  label: string;
+  earnings: number;
+  orders: number;
+  averageOrderValue: number;
+  previousYearEarnings: number;
+  changePct: number | null;
+}
+
+export interface EarningsYear {
+  year: number;
+  earnings: number;
+  orders: number;
+  averageOrderValue: number;
+  changePct: number | null;
+}
+
+export interface EarningsData {
+  currency: string;
+  generatedAt: string;
+  kpis: {
+    currentYear: number;
+    currentMonth: number;
+    thisMonth: EarningsAmount;
+    lastMonth: EarningsAmount;
+    sameMonthLastYear: EarningsAmount;
+    yearToDate: EarningsAmount;
+    lastYearToDate: EarningsAmount;
+    lastYearTotal: EarningsAmount;
+    allTime: EarningsAmount;
+  };
+  report: {
+    year: number;
+    total: EarningsAmount & {
+      averageOrderValue: number;
+      previousYearEarnings: number;
+    };
+    monthly: EarningsMonth[];
+  };
+  yearly: EarningsYear[];
 }
 
 export interface Review {

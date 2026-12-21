@@ -1294,7 +1294,6 @@ export default function ClothesPage() {
                           <SelectContent>
                             <SelectItem value="name">Name</SelectItem>
                             <SelectItem value="price">Price</SelectItem>
-                            <SelectItem value="stock">Stock</SelectItem>
                             <SelectItem value="category">Category</SelectItem>
                           </SelectContent>
                         </Select>

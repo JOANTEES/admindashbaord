@@ -5,6 +5,7 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { SiteHeader } from "@/components/site-header";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { ProtectedRoute } from "@/components/protected-route";
+import { EarningsReport } from "@/components/earnings-report";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -155,7 +156,9 @@ interface AcquisitionTrend {
 
 export default function ReportsPage() {
   const [activeTab, setActiveTab] = useState("overview");
-  const [loading, setLoading] = useState(false);
+  // True for the whole of a Refresh/Generate run, not just until the first
+  // of its five requests finishes.
+  const [refreshing, setRefreshing] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [exportMonth, setExportMonth] = useState(() => {
@@ -223,7 +226,6 @@ export default function ReportsPage() {
 
   const fetchOverallMetrics = useCallback(async () => {
     try {
-      setLoading(true);
       console.log("[Reports] fetchOverallMetrics start", { dateRange });
       const params = new URLSearchParams();
       if (dateRange.startDate) params.append("startDate", dateRange.startDate);
@@ -234,6 +236,7 @@ export default function ReportsPage() {
       );
 
       console.log("[Reports] fetchOverallMetrics response", response);
+      if (response.error) throw new Error(response.error);
       if (response.data && !response.error) {
         const payload =
           (response.data as { data?: unknown }).data ?? response.data;
@@ -250,16 +253,14 @@ export default function ReportsPage() {
       }
     } catch (error) {
       console.error("Error fetching overall metrics:", error);
-      toast.error("Failed to fetch overall metrics");
+      toast.error(`Failed to fetch overall metrics: ${error instanceof Error ? error.message : "unknown error"}`);
     } finally {
-      setLoading(false);
       console.log("[Reports] fetchOverallMetrics done");
     }
   }, [dateRange]);
 
   const fetchProfitMargins = useCallback(async () => {
     try {
-      setLoading(true);
       console.log("[Reports] fetchProfitMargins start", {
         profitMarginsPage,
         profitMarginsSort,
@@ -275,6 +276,7 @@ export default function ReportsPage() {
       const response = await apiClient.get(`/reports/profit-margins?${params}`);
 
       console.log("[Reports] fetchProfitMargins response", response);
+      if (response.error) throw new Error(response.error);
       if (response.data && !response.error) {
         const payload =
           (response.data as { data?: unknown }).data ?? response.data;
@@ -284,16 +286,14 @@ export default function ReportsPage() {
       }
     } catch (error) {
       console.error("Error fetching profit margins:", error);
-      toast.error("Failed to fetch profit margins");
+      toast.error(`Failed to fetch profit margins: ${error instanceof Error ? error.message : "unknown error"}`);
     } finally {
-      setLoading(false);
       console.log("[Reports] fetchProfitMargins done");
     }
   }, [profitMarginsPage, profitMarginsSort, profitMarginsOrder]);
 
   const fetchSalesTrends = useCallback(async () => {
     try {
-      setLoading(true);
       console.log("[Reports] fetchSalesTrends start", { dateRange });
       const params = new URLSearchParams({
         period: "daily",
@@ -304,6 +304,7 @@ export default function ReportsPage() {
       const response = await apiClient.get(`/reports/sales-trends?${params}`);
 
       console.log("[Reports] fetchSalesTrends response", response);
+      if (response.error) throw new Error(response.error);
       if (response.data && !response.error) {
         const payload =
           (response.data as { data?: unknown }).data ?? response.data;
@@ -313,20 +314,19 @@ export default function ReportsPage() {
       }
     } catch (error) {
       console.error("Error fetching sales trends:", error);
-      toast.error("Failed to fetch sales trends");
+      toast.error(`Failed to fetch sales trends: ${error instanceof Error ? error.message : "unknown error"}`);
     } finally {
-      setLoading(false);
       console.log("[Reports] fetchSalesTrends done");
     }
   }, [dateRange]);
 
   const fetchInventoryStatus = useCallback(async () => {
     try {
-      setLoading(true);
       console.log("[Reports] fetchInventoryStatus start");
       const response = await apiClient.get("/reports/inventory-status");
 
       console.log("[Reports] fetchInventoryStatus response", response);
+      if (response.error) throw new Error(response.error);
       if (response.data && !response.error) {
         const payload =
           (response.data as { data?: unknown }).data ?? response.data;
@@ -342,16 +342,14 @@ export default function ReportsPage() {
       }
     } catch (error) {
       console.error("Error fetching inventory status:", error);
-      toast.error("Failed to fetch inventory status");
+      toast.error(`Failed to fetch inventory status: ${error instanceof Error ? error.message : "unknown error"}`);
     } finally {
-      setLoading(false);
       console.log("[Reports] fetchInventoryStatus done");
     }
   }, []);
 
   const fetchCustomerInsights = useCallback(async () => {
     try {
-      setLoading(true);
       console.log("[Reports] fetchCustomerInsights start", { dateRange });
       const params = new URLSearchParams();
       if (dateRange.startDate) params.append("startDate", dateRange.startDate);
@@ -362,6 +360,7 @@ export default function ReportsPage() {
       );
 
       console.log("[Reports] fetchCustomerInsights response", response);
+      if (response.error) throw new Error(response.error);
       if (response.data && !response.error) {
         const payload =
           (response.data as { data?: unknown }).data ?? response.data;
@@ -375,30 +374,58 @@ export default function ReportsPage() {
       }
     } catch (error) {
       console.error("Error fetching customer insights:", error);
-      toast.error("Failed to fetch customer insights");
+      toast.error(`Failed to fetch customer insights: ${error instanceof Error ? error.message : "unknown error"}`);
     } finally {
-      setLoading(false);
       console.log("[Reports] fetchCustomerInsights done");
     }
   }, [dateRange]);
 
   const refreshAllData = useCallback(async () => {
+    // The backend ignores a lone start or end date and returns all-time
+    // figures, which looks like the filter did nothing.
+    const { startDate, endDate } = dateRange;
+    if (Boolean(startDate) !== Boolean(endDate)) {
+      toast.error("Choose both a start and an end date, or clear both.");
+      return false;
+    }
+    if (startDate && endDate && startDate > endDate) {
+      toast.error("The start date must be before the end date.");
+      return false;
+    }
     console.log("[Reports] refreshAllData invoked");
-    await Promise.all([
-      fetchOverallMetrics(),
-      fetchProfitMargins(),
-      fetchSalesTrends(),
-      fetchInventoryStatus(),
-      fetchCustomerInsights(),
-    ]);
+    setRefreshing(true);
+    try {
+      await Promise.all([
+        fetchOverallMetrics(),
+        fetchProfitMargins(),
+        fetchSalesTrends(),
+        fetchInventoryStatus(),
+        fetchCustomerInsights(),
+      ]);
+    } finally {
+      setRefreshing(false);
+    }
     console.log("[Reports] refreshAllData finished");
+    return true;
   }, [
+    dateRange,
     fetchOverallMetrics,
     fetchProfitMargins,
     fetchSalesTrends,
     fetchInventoryStatus,
     fetchCustomerInsights,
   ]);
+
+  // Fetching the same figures again changes nothing on screen, so say so;
+  // otherwise the buttons look like they do nothing. Errors already toast.
+  const handleRefreshClick = useCallback(async () => {
+    if (!(await refreshAllData())) return;
+    toast.success(
+      dateRange.startDate && dateRange.endDate
+        ? `Report updated for ${dateRange.startDate} to ${dateRange.endDate}`
+        : "Report updated with the latest figures"
+    );
+  }, [refreshAllData, dateRange]);
 
   // Only fetch when user clicks Generate/Refresh; don't auto-fetch on date typing
   useEffect(() => {
@@ -456,19 +483,21 @@ export default function ReportsPage() {
                         <Button
                           variant="outline"
                           size="sm"
-                          onClick={refreshAllData}
-                          disabled={loading}
+                          onClick={handleRefreshClick}
+                          disabled={refreshing}
                         >
-                          <IconRefresh className="h-4 w-4 mr-2" />
-                          Refresh
+                          <IconRefresh
+                            className={`h-4 w-4 mr-2 ${refreshing ? "animate-spin" : ""}`}
+                          />
+                          {refreshing ? "Refreshing..." : "Refresh"}
                         </Button>
                         <Button
                           size="sm"
-                          onClick={refreshAllData}
-                          disabled={loading}
+                          onClick={handleRefreshClick}
+                          disabled={refreshing}
                         >
                           <IconChartBar className="h-4 w-4 mr-2" />
-                          Generate
+                          {refreshing ? "Generating..." : "Generate"}
                         </Button>
                         <Dialog
                           open={isExportOpen}
@@ -511,6 +540,9 @@ export default function ReportsPage() {
                         </Dialog>
                       </div>
                     </div>
+
+                    {/* Earnings report: yearly/monthly, downloadable */}
+                    <EarningsReport />
 
                     {/* Date Range Filter */}
                     <Card>
