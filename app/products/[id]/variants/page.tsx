@@ -3,6 +3,8 @@
 import { useState, useEffect, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/queries";
 import {
   IconPlus,
   IconEdit,
@@ -57,6 +59,10 @@ interface EditVariantFormState {
 }
 
 export default function ProductVariantsPage() {
+  const queryClient = useQueryClient();
+  // Stock shown on the Sash/Clothes lists comes from the products query.
+  const refreshProductLists = () =>
+    queryClient.invalidateQueries({ queryKey: queryKeys.products.all });
   const params = useParams();
   const router = useRouter();
   const productId = params.id as string;
@@ -178,6 +184,7 @@ export default function ProductVariantsPage() {
       const data = response.data as { success: boolean; message: string };
       if (data.success) {
         toast.success("Variant created successfully");
+        refreshProductLists();
         setIsAddDialogOpen(false);
         setFormState({
           formData: {
@@ -262,6 +269,7 @@ export default function ProductVariantsPage() {
       const data = response.data as { success: boolean; message: string };
       if (data.success) {
         toast.success("Variant updated successfully");
+        refreshProductLists();
         setIsEditDialogOpen(false);
         setEditingVariant(null);
         fetchVariants();
@@ -288,6 +296,7 @@ export default function ProductVariantsPage() {
 
       if (data.success) {
         toast.success("Variant deleted successfully");
+        refreshProductLists();
         setDeleteDialogOpen(false);
         setVariantToDelete(null);
         fetchVariants();

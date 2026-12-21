@@ -54,7 +54,7 @@ export function downloadEarningsCsv(data: EarningsData): void {
   const { report, yearly } = data;
   const y = report.year;
   const rows: CsvCell[][] = [
-    [`JoanTee earnings report ${y}`],
+    [`JOANTEE ANNUAL SALES REPORT ${y}`],
     [`Generated ${new Date(data.generatedAt).toLocaleString("en-GH")}`],
     ["Earnings = paid orders (part-paid orders count the amount paid); cancelled and refunded orders excluded. Amounts in GHS."],
     [],
@@ -84,8 +84,11 @@ export function downloadEarningsCsv(data: EarningsData): void {
       money(r.averageOrderValue),
       r.changePct ?? "",
     ]),
+    [],
+    [`Top products ${y}`, "Units sold", "Orders", "Revenue"],
+    ...(report.topProducts ?? []).map((p) => [p.name, p.units, p.orders, money(p.revenue)]),
   ];
-  downloadCsv(`joantee-earnings-${y}.csv`, rows);
+  downloadCsv(`JOANTEE-ANNUAL-SALES-REPORT-${y}.csv`, rows);
 }
 
 // ---- PDF -------------------------------------------------------------------
@@ -110,7 +113,7 @@ export async function downloadEarningsPdf(data: EarningsData): Promise<void> {
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(18);
-  doc.text(`JoanTee earnings report ${y}`, left, 50);
+  doc.text(`JOANTEE ANNUAL SALES REPORT ${y}`, left, 50);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
   doc.setTextColor(110);
@@ -161,6 +164,22 @@ export async function downloadEarningsPdf(data: EarningsData): Promise<void> {
     columnStyles: { 0: { halign: "left" } },
   });
 
+  if (report.topProducts?.length) {
+    autoTable(doc, {
+      head: [[`Top products ${y}`, "Units sold", "Orders", "Revenue"]],
+      body: report.topProducts.map((p, i) => [
+        `${i + 1}. ${p.name}`,
+        String(p.units),
+        String(p.orders),
+        pdfMoney(p.revenue),
+      ]),
+      theme: "striped",
+      headStyles: { fillColor: [33, 33, 33] },
+      styles: { fontSize: 9, halign: "right" },
+      columnStyles: { 0: { halign: "left" } },
+    });
+  }
+
   if (yearly.length > 0) {
     autoTable(doc, {
       head: [["Year", "Earnings", "Orders", "Avg order", "Change vs previous year"]],
@@ -178,5 +197,5 @@ export async function downloadEarningsPdf(data: EarningsData): Promise<void> {
     });
   }
 
-  doc.save(`joantee-earnings-${y}.pdf`);
+  doc.save(`JOANTEE-ANNUAL-SALES-REPORT-${y}.pdf`);
 }

@@ -1338,6 +1338,15 @@ export interface EarningsYear {
   changePct: number | null;
 }
 
+export interface TopProduct {
+  productId: number | null;
+  name: string;
+  imageUrl: string | null;
+  units: number;
+  revenue: number;
+  orders: number;
+}
+
 export interface EarningsData {
   currency: string;
   generatedAt: string;
@@ -1359,7 +1368,9 @@ export interface EarningsData {
       previousYearEarnings: number;
     };
     monthly: EarningsMonth[];
+    topProducts: TopProduct[];
   };
+  topProductsThisMonth: TopProduct[];
   yearly: EarningsYear[];
 }
 
@@ -1514,6 +1525,9 @@ export interface Product {
   imageUrl: string | null;
   images?: string[]; // New: multiple images support
   stockQuantity?: number;
+  // Sum of active variants' stock, and how many there are (product list).
+  totalStock?: number;
+  variantCount?: number;
   is_active: boolean;
   requiresSpecialDelivery: boolean;
   deliveryEligible: boolean;

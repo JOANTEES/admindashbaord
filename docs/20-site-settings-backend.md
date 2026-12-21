@@ -1,4 +1,6 @@
-# Site Settings API (backend work needed)
+# Site Settings API
+
+> **Status:** built in the backend at `src/routes/site-settings.js` (table created on first use; SQL in `database/migrations/2026-12-21-site-settings.sql`).
 
 The admin dashboard's **Site Editor** now saves the website's editable content (homepage headline, footer, social links, custom pages, SEO) to the backend, and the storefront (joantee.com) reads it from there. Neither works until these two endpoints exist on `web.joantee.com`.
 
@@ -189,6 +191,21 @@ For reference only: the backend stores it without interpreting it. The TypeScrip
   }]
 }
 ```
+
+## Photos (`settings.images`)
+
+Added with the Site Editor's **Photos** tab. Pictures are uploaded from the dashboard straight to Supabase Storage (`products` bucket, `site/` folder); only their links are stored here.
+
+```jsonc
+"images": {
+  "logo": "https://….supabase.co/storage/v1/object/public/products/site/….png", // or "/logo.png" (built in)
+  "sashPhotos":     [{ "id": "…", "src": "https://…", "alt": "…", "caption": "…", "width": 900, "height": 1200 }],
+  "graduatePhotos": [ … ],
+  "groupPhotos":    [ /* exactly two: wide photo, arch photo */ ]
+}
+```
+
+`images` is optional. When present the backend checks it is an object, that `logo` is empty, an `https://` link or a `/path`, and that every photo has such a `src`. Both apps fall back to the built-in photos for a missing or empty list.
 
 ## Testing it
 

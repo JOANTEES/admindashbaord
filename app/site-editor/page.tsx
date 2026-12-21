@@ -39,9 +39,14 @@ import {
   withDefaults,
   type FooterLink,
   type PageContent,
+  type SiteImages,
   type SiteSettings,
   type SocialLink,
 } from "@/lib/types/site-settings";
+import {
+  PhotoListEditor,
+  SingleImageField,
+} from "@/components/site-editor/photo-fields";
 import {
   IconEdit,
   IconEye,
@@ -69,6 +74,7 @@ import {
   IconPalette,
   IconLayout,
   IconSeo,
+  IconPhoto,
 } from "@tabler/icons-react";
 
 type LoadState = "loading" | "ready" | "unavailable" | "error";
@@ -176,10 +182,17 @@ export default function SiteEditorPage() {
   const [pages, setPages] = useState<PageContent[]>(
     DEFAULT_SITE_SETTINGS.pages
   );
+  const [images, setImages] = useState<SiteImages>(
+    DEFAULT_SITE_SETTINGS.images
+  );
+  const setImageField = <K extends keyof SiteImages>(
+    key: K,
+    value: SiteImages[K]
+  ) => setImages((prev) => ({ ...prev, [key]: value }));
 
   const currentSettings: SiteSettings = useMemo(
-    () => ({ siteContent, footerContent, footerLinks, socialLinks, pages }),
-    [siteContent, footerContent, footerLinks, socialLinks, pages]
+    () => ({ siteContent, footerContent, footerLinks, socialLinks, pages, images }),
+    [siteContent, footerContent, footerLinks, socialLinks, pages, images]
   );
   // Serializing includes all page HTML, so only redo it when settings change.
   const hasUnsavedChanges = useMemo(
@@ -204,6 +217,7 @@ export default function SiteEditorPage() {
     setFooterLinks(settings.footerLinks);
     setSocialLinks(settings.socialLinks);
     setPages(settings.pages);
+    setImages(settings.images);
     setSavedSnapshot(JSON.stringify(settings));
   };
 
@@ -482,13 +496,92 @@ export default function SiteEditorPage() {
               onValueChange={setActiveTab}
               className="space-y-4"
             >
-              <TabsList className="grid w-full grid-cols-5">
+              <TabsList className="grid w-full grid-cols-3 sm:grid-cols-6 h-auto">
                 <TabsTrigger value="homepage">Homepage</TabsTrigger>
+                <TabsTrigger value="photos">Photos</TabsTrigger>
                 <TabsTrigger value="footer">Footer</TabsTrigger>
                 <TabsTrigger value="pages">Pages</TabsTrigger>
                 <TabsTrigger value="design">Design</TabsTrigger>
                 <TabsTrigger value="seo">SEO</TabsTrigger>
               </TabsList>
+
+              {/* Photos Tab */}
+              <TabsContent value="photos" className="space-y-4">
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <IconPhoto className="h-5 w-5" />
+                      Logo
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <SingleImageField
+                      label="Website logo"
+                      help="Shown in the top menu, the footer and the sign-in pages. A PNG with a transparent background looks best."
+                      value={images.logo}
+                      defaultValue={DEFAULT_SITE_SETTINGS.images.logo}
+                      onChange={(url) => setImageField("logo", url)}
+                    />
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Sash photos</CardTitle>
+                    <p className="text-sm text-muted-foreground">
+                      The homepage gallery, the background slideshow and the
+                      Kente collection on the Sash page. Tall (portrait)
+                      photos work best.
+                    </p>
+                  </CardHeader>
+                  <CardContent>
+                    <PhotoListEditor
+                      photos={images.sashPhotos}
+                      onChange={(list) => setImageField("sashPhotos", list)}
+                    />
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Graduate photos</CardTitle>
+                    <p className="text-sm text-muted-foreground">
+                      The rotating arches at the top of the homepage, the
+                      &quot;Worn on the big day&quot; wall and the Pharmacy
+                      collection. The second photo shows first in the centre
+                      arch. Use tall (portrait) photos; at least 4 keeps the
+                      arches rotating.
+                    </p>
+                  </CardHeader>
+                  <CardContent>
+                    <PhotoListEditor
+                      photos={images.graduatePhotos}
+                      onChange={(list) => setImageField("graduatePhotos", list)}
+                    />
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Group photos</CardTitle>
+                    <p className="text-sm text-muted-foreground">
+                      The &quot;Better together&quot; section on the homepage
+                      and the Pharmacy and Law collections.
+                    </p>
+                  </CardHeader>
+                  <CardContent>
+                    <PhotoListEditor
+                      photos={images.groupPhotos}
+                      onChange={(list) => setImageField("groupPhotos", list)}
+                      fixedCount
+                      slotNames={[
+                        "Wide photo (left) · also first in the Pharmacy collection",
+                        "Arch photo (right) · also first in the Law collection",
+                      ]}
+                    />
+                  </CardContent>
+                </Card>
+              </TabsContent>
 
               {/* Homepage Tab */}
               <TabsContent value="homepage" className="space-y-4">
@@ -1873,21 +1966,14 @@ export default function SiteEditorPage() {
                         </p>
                       </div>
 
-                      <div>
-                        <Label htmlFor="ogImage">Open Graph Image URL</Label>
-                        <Input
-                          id="ogImage"
-                          value={siteContent.ogImage}
-                          onChange={(e) =>
-                            handleInputChange("ogImage", e.target.value)
-                          }
-                          placeholder="https://joantee.com/logo.png"
-                          className="mt-1"
-                        />
-                        <p className="text-xs text-muted-foreground mt-1">
-                          Image shown when the site is shared on social media
-                        </p>
-                      </div>
+                      <SingleImageField
+                        label="Share image"
+                        help="Shown when the website link is shared on WhatsApp, Instagram, Facebook and so on. A wide picture (1200 × 630) works best."
+                        value={siteContent.ogImage}
+                        defaultValue={DEFAULT_SITE_SETTINGS.siteContent.ogImage}
+                        onChange={(url) => handleInputChange("ogImage", url)}
+                        previewClassName="h-24"
+                      />
                     </CardContent>
                   </Card>
 
