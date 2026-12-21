@@ -40,6 +40,7 @@ import {
   IconEdit,
   IconLoader,
   IconEye,
+  IconPackage,
 } from "@tabler/icons-react";
 import {
   apiClient,
@@ -793,22 +794,14 @@ export default function SashPage() {
                             />
                           </div>
                           {/* remove legacy free-text category (using dropdown above) */}
-                          <div>
-                            <Label htmlFor="stock">Stock Quantity</Label>
-                            <Input
-                              id="stock"
-                              type="number"
-                              min="0"
-                              value={formData.stock}
-                              onChange={(e) =>
-                                setFormData({
-                                  ...formData,
-                                  stock: e.target.value,
-                                })
-                              }
-                              placeholder="Enter stock quantity"
-                            />
-                          </div>
+                          {/* Stock lives on each variant (size/colour), which is
+                              what the website shows; there is no product-level
+                              stock to set here. */}
+                          <p className="text-sm text-muted-foreground rounded-md border p-3">
+                            Stock is set per size/colour. After adding this
+                            sash, use the <strong>Stock &amp; sizes</strong>{" "}
+                            button on its card to add stock.
+                          </p>
                           <div className="flex items-center space-x-2">
                             <input
                               type="checkbox"
@@ -1116,22 +1109,24 @@ export default function SashPage() {
                             />
                           </div>
                           {/* remove legacy free-text category */}
-                          <div>
-                            <Label htmlFor="edit_stock">Stock Quantity</Label>
-                            <Input
-                              id="edit_stock"
-                              type="number"
-                              min="0"
-                              value={editFormData.stock}
-                              onChange={(e) =>
-                                setEditFormData({
-                                  ...editFormData,
-                                  stock: e.target.value,
-                                })
-                              }
-                              placeholder="Enter stock quantity"
-                            />
-                          </div>
+                          {/* Stock lives on each variant, which is what the
+                              website shows. */}
+                          {editingProduct && (
+                            <div className="rounded-md border p-3 space-y-2">
+                              <p className="text-sm text-muted-foreground">
+                                Stock is set per size/colour, and that is the
+                                number the website shows.
+                              </p>
+                              <Button asChild variant="outline" size="sm">
+                                <Link
+                                  href={`/products/${editingProduct.id}/variants`}
+                                >
+                                  <IconPackage className="h-4 w-4 mr-2" />
+                                  Edit stock &amp; sizes
+                                </Link>
+                              </Button>
+                            </div>
+                          )}
                           <div className="flex items-center space-x-2">
                             <input
                               type="checkbox"
@@ -1318,7 +1313,6 @@ export default function SashPage() {
                           <SelectContent>
                             <SelectItem value="name">Name</SelectItem>
                             <SelectItem value="price">Price</SelectItem>
-                            <SelectItem value="stock">Stock</SelectItem>
                             <SelectItem value="category">Category</SelectItem>
                           </SelectContent>
                         </Select>
@@ -1390,14 +1384,6 @@ export default function SashPage() {
                               <Badge variant="outline" className="text-xs">
                                 {getCategoryPath(item.category)}
                               </Badge>
-                              {item.stockQuantity !== undefined && (
-                                <Badge
-                                  variant="outline"
-                                  className="text-xs bg-purple-50 text-purple-700 border-purple-200"
-                                >
-                                  Stock: {item.stockQuantity}
-                                </Badge>
-                              )}
                             </div>
 
                             {/* Delivery/Pickup Row */}
@@ -1439,6 +1425,12 @@ export default function SashPage() {
                                   <IconEye className="h-3 w-3" />
                                 </Button>
                               </Link>
+                              <Button asChild variant="outline" size="sm" className="h-8">
+                                <Link href={`/products/${item.id}/variants`}>
+                                  <IconPackage className="h-3 w-3 mr-1" />
+                                  Stock &amp; sizes
+                                </Link>
+                              </Button>
                             </div>
                             <div className="flex items-center gap-1 whitespace-nowrap">
                               <Button
