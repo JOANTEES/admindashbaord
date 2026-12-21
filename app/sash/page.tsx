@@ -31,6 +31,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
+import { StockBadge } from "@/components/stock-badge";
 import {
   IconPlus,
   IconSearch,
@@ -510,7 +511,8 @@ export default function SashPage() {
         case "price":
           return (a.effectivePrice || a.price) - (b.effectivePrice || b.price);
         case "stock":
-          return (a.stockQuantity || 0) - (b.stockQuantity || 0);
+          // Lowest first, so what needs restocking is on top.
+          return (a.totalStock ?? 0) - (b.totalStock ?? 0);
         case "category": {
           const aCat = getCategoryPath(a.category);
           const bCat = getCategoryPath(b.category);
@@ -1313,6 +1315,7 @@ export default function SashPage() {
                           <SelectContent>
                             <SelectItem value="name">Name</SelectItem>
                             <SelectItem value="price">Price</SelectItem>
+                            <SelectItem value="stock">Stock (lowest first)</SelectItem>
                             <SelectItem value="category">Category</SelectItem>
                           </SelectContent>
                         </Select>
@@ -1380,6 +1383,11 @@ export default function SashPage() {
                                   {item.brand.name}
                                 </Badge>
                               )}
+                              <StockBadge
+                                productId={item.id}
+                                totalStock={item.totalStock}
+                                variantCount={item.variantCount}
+                              />
                               {/* Category Badge - Show hierarchical name */}
                               <Badge variant="outline" className="text-xs">
                                 {getCategoryPath(item.category)}

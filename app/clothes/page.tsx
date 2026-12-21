@@ -32,6 +32,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
+import { StockBadge } from "@/components/stock-badge";
 import {
   IconPlus,
   IconSearch,
@@ -512,8 +513,8 @@ export default function ClothesPage() {
         case "price":
           return (a.effectivePrice || a.price) - (b.effectivePrice || b.price);
         case "stock":
-          // Stock is now managed per variant, so we can't sort by stock here
-          return 0;
+          // Lowest first, so what needs restocking is on top.
+          return (a.totalStock ?? 0) - (b.totalStock ?? 0);
         case "category": {
           const aCat = getCategoryPath(a.category);
           const bCat = getCategoryPath(b.category);
@@ -1294,6 +1295,7 @@ export default function ClothesPage() {
                           <SelectContent>
                             <SelectItem value="name">Name</SelectItem>
                             <SelectItem value="price">Price</SelectItem>
+                            <SelectItem value="stock">Stock (lowest first)</SelectItem>
                             <SelectItem value="category">Category</SelectItem>
                           </SelectContent>
                         </Select>
@@ -1361,6 +1363,11 @@ export default function ClothesPage() {
                                   {item.brand.name}
                                 </Badge>
                               )}
+                              <StockBadge
+                                productId={item.id}
+                                totalStock={item.totalStock}
+                                variantCount={item.variantCount}
+                              />
                               {/* Category Badge - Show hierarchical name */}
                               <Badge variant="outline" className="text-xs">
                                 {getCategoryPath(item.category)}

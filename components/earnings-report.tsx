@@ -88,7 +88,7 @@ export function EarningsReport() {
     try {
       if (kind === "csv") downloadEarningsCsv(data);
       else await downloadEarningsPdf(data);
-      toast.success(`Earnings report ${data.report.year} downloaded`);
+      toast.success(`JOANTEE ANNUAL SALES REPORT ${data.report.year} downloaded`);
     } catch (err) {
       toast.error(
         `Couldn't create the report: ${err instanceof Error ? err.message : "unknown error"}`
@@ -105,7 +105,7 @@ export function EarningsReport() {
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
         <CardTitle className="flex items-center gap-2">
           <IconReportMoney className="h-5 w-5" />
-          Earnings report
+          JOANTEE ANNUAL SALES REPORT {year}
         </CardTitle>
         <div className="flex flex-wrap items-center gap-2">
           <Select value={String(year)} onValueChange={(v) => setYear(Number(v))}>

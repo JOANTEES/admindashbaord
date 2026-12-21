@@ -54,6 +54,8 @@ import {
 import { toast } from "sonner";
 import { ProtectedRoute } from "@/components/protected-route";
 import { EarningsKpis } from "@/components/earnings-kpis";
+import { EarningsReport } from "@/components/earnings-report";
+import { TopProducts } from "@/components/top-products";
 import { earningsKeys } from "@/lib/earnings";
 
 const emptyForm = {
@@ -334,6 +336,10 @@ export default function DashboardPage() {
                   <div className="mb-6">
                     <h2 className="text-lg font-semibold mb-3">Earnings</h2>
                     <EarningsKpis />
+                    <div className="mt-4 grid gap-4 @5xl/main:grid-cols-[2fr_1fr]">
+                      <EarningsReport />
+                      <TopProducts />
+                    </div>
                   </div>
 
                   {/* Stats Cards */}
